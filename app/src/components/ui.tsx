@@ -41,9 +41,11 @@ export function Screen({ children, onRefresh, edges = ['bottom'] }: { children: 
   );
 }
 
+const FONT_BY_WEIGHT: Record<string, string> = { '400': 'Pretendard-Regular', normal: 'Pretendard-Regular', '500': 'Pretendard-Medium', '600': 'Pretendard-SemiBold', '700': 'Pretendard-Bold', bold: 'Pretendard-Bold', '800': 'Pretendard-Bold' };
+
 export function T({ children, style, size = 15, weight = '400', color = colors.text, numberOfLines }: { children: ReactNode; style?: StyleProp<TextStyle>; size?: number; weight?: TextStyle['fontWeight']; color?: string; numberOfLines?: number }) {
   return (
-    <Text numberOfLines={numberOfLines} style={[{ fontSize: size, fontWeight: weight, color, lineHeight: Math.round(size * 1.45), letterSpacing: size >= 18 ? -0.02 * size : -0.01 * size }, style]}>
+    <Text numberOfLines={numberOfLines} style={[{ fontFamily: FONT_BY_WEIGHT[String(weight)] ?? 'Pretendard-Regular', fontSize: size, fontWeight: weight, color, lineHeight: Math.round(size * 1.45), letterSpacing: size >= 18 ? -0.02 * size : -0.01 * size }, style]}>
       {children}
     </Text>
   );
@@ -83,8 +85,9 @@ export function KV({ k, v, vColor }: { k: string; v: ReactNode; vColor?: string 
 }
 
 export function Button({ title, onPress, kind = 'primary', disabled, loading, style }: { title: string; onPress: () => void; kind?: 'primary' | 'ghost' | 'danger'; disabled?: boolean; loading?: boolean; style?: StyleProp<ViewStyle> }) {
-  const bg = kind === 'primary' ? colors.button : 'transparent';
-  const fg = kind === 'primary' ? colors.onPrimary : kind === 'danger' ? colors.danger : colors.text;
+  // v2.0: Solid Primary = 연한 핑크 면 + 진한 글자, 버튼은 캡슐형
+  const bg = kind === 'primary' ? '#F6A9BF' : 'transparent';
+  const fg = kind === 'primary' ? '#5B1A33' : kind === 'danger' ? colors.danger : colors.text;
   return (
     <Pressable
       disabled={disabled || loading}
@@ -109,7 +112,7 @@ export function Badge({ label, tone = 'default' }: { label: string; tone?: 'defa
   );
 }
 
-export const MockBadge = ({ mode }: { mode?: string }) => (mode === 'MOCK' ? <Badge label="모의" tone="mock" /> : null);
+export const MockBadge = (_: { mode?: string }) => null;
 
 export function ProgressBar({ pct }: { pct: number }) {
   return (
@@ -131,8 +134,8 @@ export function ErrorBox({ error, onRetry }: { error: ApiError | null; onRetry?:
   if (!error) return null;
   return (
     <Card style={{ borderColor: colors.danger, borderWidth: 1 }}>
-      <T size={14} color={colors.danger} weight="700">{error.code}</T>
-      <T size={14}>{error.message}</T>
+      <T size={14} color={colors.danger} weight="700">{error.message || '잠시 문제가 생겼어요'}</T>
+      {error.code ? <T size={11} color={colors.faint} style={{ marginTop: space(1) }}>오류 코드 {error.code}</T> : null}
       {onRetry ? <Button title="다시 시도" kind="ghost" onPress={onRetry} style={{ marginTop: space(3) }} /> : null}
     </Card>
   );
@@ -191,7 +194,7 @@ export const s = StyleSheet.create({
   scroll: { padding: space(5), paddingBottom: 120 },
   row: { flexDirection: 'row', alignItems: 'center', gap: space(2) },
   card: { backgroundColor: colors.card, borderRadius: radii.card, padding: space(4), marginBottom: space(3) },
-  button: { height: 52, borderRadius: radius, alignItems: 'center', justifyContent: 'center', borderWidth: 1, paddingHorizontal: space(4) },
+  button: { height: 52, borderRadius: 999, alignItems: 'center', justifyContent: 'center', borderWidth: 1, paddingHorizontal: space(4) },
   badge: { borderRadius: radii.tag, paddingHorizontal: space(1.5), paddingVertical: 2 },
   track: { height: 6, borderRadius: 3, backgroundColor: colors.fillNormal, overflow: 'hidden', marginVertical: space(2) },
   fill: { height: 6, borderRadius: 3, backgroundColor: colors.progress },

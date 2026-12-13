@@ -1,88 +1,121 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { TextInput, View } from 'react-native';
+import { Pressable, TextInput, View } from 'react-native';
 
-import { Button, Card, ErrorBox, H2, Muted, Screen, T, s } from '@/components/ui';
+import { Fold } from '@/components/Fold';
+import { SocialButtons } from '@/components/SocialButtons';
+import { BigBtn, Field, SubHeader, Txt, V2Screen, color, formatPhone, textStyle, validPhone } from '@/ds';
 import { api, ApiError, guessBaseUrl, type Me } from '@/lib/api';
+import { DEMO } from '@/lib/demo';
 import { useSession } from '@/lib/session';
-import { colors, space } from '@/lib/theme';
+import { finishLogin, type SocialResult } from '@/lib/social';
 
-const DEMO: { email: string; role: Me['role']; label: string; desc: string }[] = [
-  { email: 'reader30@dibs.dev', role: 'READER', label: '새 투자자 (reader30)', desc: '아직 청약하지 않은 계정 · 시연 시작용' },
-  { email: 'reader1@dibs.dev', role: 'READER', label: '기존 투자자 (reader1)', desc: '청약·보유 조각·주주 게시판 글 있음' },
+// 00 로그인 (Screens – MVP v2): 휴대폰 번호 → 인증번호, 간편 로그인(카카오·네이버·구글)
+// 서버에 붙였을 때: 역할별 계정 4개가 각각 실제로 로그인된다
+const SERVER_ACCOUNTS: { email: string; role: Me['role']; label: string; desc: string; off?: boolean }[] = [
+  { email: 'reader30@dibs.dev', role: 'READER', label: '새 투자자', desc: '아직 청약하지 않은 계정' },
+  { email: 'reader1@dibs.dev', role: 'READER', label: '기존 투자자', desc: '청약·보유 조각 있음' },
   { email: 'creator@dibs.dev', role: 'CREATOR', label: '창작자', desc: '작품 2개 · 정산 확인' },
-  { email: 'admin@dibs.dev', role: 'ADMIN', label: '운영자', desc: '마감·상장·배당을 폰에서 실행' },
+  { email: 'admin@dibs.dev', role: 'ADMIN', label: '운영자', desc: '마감·상장·배당 실행' },
 ];
+// 정적 시연: 녹화한 데이터가 투자자 한 명 기준이라 체험 투자자만 열고, 나머지 역할은 흐리게 보여 준다
+const DEMO_ACCOUNTS: typeof SERVER_ACCOUNTS = [
+  { email: 'reader1@dibs.dev', role: 'READER', label: '체험 투자자', desc: '청약·보유 조각이 있는 시연 계정' },
+  { email: 'creator@dibs.dev', role: 'CREATOR', label: '창작자', desc: '서버에 연결하면 쓸 수 있어요', off: true },
+  { email: 'admin@dibs.dev', role: 'ADMIN', label: '운영자', desc: '서버에 연결하면 쓸 수 있어요', off: true },
+];
+const ACCOUNTS = DEMO ? DEMO_ACCOUNTS : SERVER_ACCOUNTS;
 
 export default function Login() {
-  const { login, baseUrl, changeBaseUrl } = useSession();
+  const { out } = useLocalSearchParams<{ out?: string }>(); // MY > 로그아웃으로 들어왔는지
+  const { login, loginWithToken, baseUrl, changeBaseUrl } = useSession();
+  const [phone, setPhone] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
   const [url, setUrl] = useState(baseUrl || guessBaseUrl());
   const [health, setHealth] = useState<string | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<ApiError | null>(null);
 
-  useEffect(() => {
-    if (baseUrl) setUrl(baseUrl);
-  }, [baseUrl]);
+  useEffect(() => { if (baseUrl) setUrl(baseUrl); }, [baseUrl]);
+
+  const requestOtp = async () => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      if (!DEMO) await changeBaseUrl(url);
+      const r = await api.post<{ expires_in: number; dev_code: string | null }>('/auth/phone/request', { phone });
+      router.push({ pathname: '/otp', params: { phone, dev: r.dev_code ?? '', ttl: String(r.expires_in) } });
+    } catch (e) {
+      setMsg((e as ApiError).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onSocial = async (r: SocialResult) => {
+    if (!r) return; // 웹: 동의 화면으로 넘어감 → /auth 에서 마무리
+    if ('error' in r) { if (r.error !== 'cancelled') setMsg('간편 로그인을 마치지 못했어요. 다시 시도해 주세요'); return; }
+    const me = await loginWithToken(r.token);
+    if (me) finishLogin(r.isNew); else setMsg('로그인 정보를 확인하지 못했어요');
+  };
+
+  const demoLogin = async (email: string, role: Me['role']) => {
+    try {
+      if (!DEMO) await changeBaseUrl(url);
+      await login(email, role);
+      router.replace('/');
+    } catch (e) {
+      setMsg((e as ApiError).message);
+    }
+  };
 
   const check = async () => {
     await changeBaseUrl(url);
     try {
-      const h = await api.get<{ status: string; mode: string }>('/health');
+      const h = await api.get<{ mode: string }>('/health');
       setHealth(`연결됨 · ${h.mode === 'MOCK' ? '모의투자 모드' : '실거래 모드'}`);
-      setError(null);
     } catch (e) {
-      setHealth(null);
-      setError(e as ApiError);
+      setHealth((e as ApiError).message);
     }
   };
 
-  const go = async (email: string, role: Me['role']) => {
-    setBusy(email);
-    try {
-      await changeBaseUrl(url);
-      await login(email, role);
-      router.replace('/');
-    } catch (e) {
-      setError(e as ApiError);
-    } finally {
-      setBusy(null);
-    }
-  };
-
+  const valid = validPhone(phone);
   return (
-    <Screen edges={['top', 'bottom']}>
-      <View style={{ marginTop: space(8), marginBottom: space(6) }}>
-        <T size={40} weight="700" color={colors.accent}>DIBS</T>
-        <T size={16} color={colors.muted}>가능성을 먼저 발견하다</T>
+    <V2Screen header={<SubHeader entry />} pad={24} footer={<BigBtn label={busy ? '보내는 중…' : '인증번호 받기'} disabled={!valid || busy} onPress={requestOtp} h={52} />}>
+      <View style={{ gap: 8, marginTop: 4, marginBottom: 24 }}>
+        {/* 첫 방문·로그아웃 뒤·'이미 계정이 있나요'에서 모두 오는 화면이라 인사 대신 할 일을 말한다 */}
+        <Txt v="title3" w="bold" c={color.labelStrong}>{out === '1' ? '로그아웃했어요' : '휴대폰 번호로\n시작해요'}</Txt>
+        <Txt v="label2" c={color.labelNeutral}>{out === '1' ? '다시 들어오려면 가입할 때 쓴 휴대폰 번호로 로그인해요.' : '가입한 번호면 로그인되고, 처음이면 바로 가입돼요.'}</Txt>
       </View>
+      <Field label="휴대폰 번호" value={phone} onChangeText={(t) => setPhone(formatPhone(t))} placeholder="010-0000-0000" keyboardType="number-pad" maxLength={13}
+        status={phone.length >= 12 && !valid ? 'Negative' : undefined} help={phone.length >= 12 && !valid ? '휴대폰 번호를 다시 확인해 주세요' : undefined} />
+      <View style={{ gap: 8, marginTop: 24 }}>
+        <Txt v="caption1" w="medium" c={color.labelAlternative}>간편 로그인</Txt>
+        <SocialButtons onResult={onSocial} />
+      </View>
+      {msg ? <Txt v="label2" w="medium" c={color.negative} style={{ marginTop: 12 }}>{msg}</Txt> : null}
 
-      <H2>서버 주소</H2>
-      <TextInput
-        value={url}
-        onChangeText={setUrl}
-        autoCapitalize="none"
-        autoCorrect={false}
-        style={{ backgroundColor: colors.deepest, color: colors.text, borderRadius: 12, padding: space(4), fontSize: 15 }}
-      />
-      <Muted style={{ marginTop: space(2) }}>PC에서 서버를 켠 주소예요. 폰과 PC가 같은 와이파이여야 해요.</Muted>
-      <Button title="연결 확인" kind="ghost" onPress={check} style={{ marginTop: space(3) }} />
-      {health ? <T color={colors.ok} style={{ marginTop: space(2) }}>{health}</T> : null}
-
-      <H2>시연 계정으로 시작</H2>
-      {DEMO.map((d) => (
-        <Card key={d.email} onPress={() => go(d.email, d.role)}>
-          <View style={[s.row, { justifyContent: 'space-between' }]}>
-            <View style={{ flex: 1 }}>
-              <T weight="700">{d.label}</T>
-              <Muted>{d.desc}</Muted>
+      <View style={{ marginTop: 28 }}>
+        <Fold title="개발·시연" sub={DEMO ? '체험 계정으로 바로 시작' : '서버 주소, 시연 계정으로 바로 시작'} icon="gear" last>
+          {!DEMO ? (
+            <View style={{ gap: 8 }}>
+              <TextInput value={url} onChangeText={setUrl} autoCapitalize="none" autoCorrect={false} accessibilityLabel="서버 주소"
+                style={[textStyle('label1', 'medium'), { height: 44, borderRadius: 10, backgroundColor: color.bgAlternative, paddingHorizontal: 12, color: color.labelStrong }]} />
+              <Pressable onPress={check} accessibilityRole="button"><Txt v="label2" w="semibold" c={color.primaryStrong}>연결 확인{health ? ` · ${health}` : ''}</Txt></Pressable>
             </View>
-            <T color={colors.accent}>{busy === d.email ? '…' : '→'}</T>
-          </View>
-        </Card>
-      ))}
-      <ErrorBox error={error} />
-      <Muted style={{ marginTop: space(4) }}>개발용 로그인이에요. 실서비스는 휴대폰 본인인증으로 바뀌어요.</Muted>
-    </Screen>
+          ) : null}
+          {ACCOUNTS.map((d) => (
+            <Pressable key={d.email} onPress={d.off ? undefined : () => demoLogin(d.email, d.role)} disabled={d.off}
+              accessibilityRole="button" accessibilityState={{ disabled: !!d.off }}
+              style={{ paddingVertical: 10, flexDirection: 'row', alignItems: 'center', borderTopWidth: 1, borderTopColor: color.lineAlternative, opacity: d.off ? 0.45 : 1 }}>
+              <View style={{ flex: 1 }}>
+                <Txt v="label1" w="semibold" c={color.labelStrong}>{d.label}</Txt>
+                <Txt v="caption1" c={color.labelAlternative}>{d.desc}</Txt>
+              </View>
+              {d.off ? null : <Txt v="label1" c={color.labelAssistive}>→</Txt>}
+            </Pressable>
+          ))}
+        </Fold>
+      </View>
+    </V2Screen>
   );
 }

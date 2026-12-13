@@ -30,7 +30,10 @@ from app.schemas.content import EpisodeOut, EpisodePricingIn, ReviewIn, ReviewMe
 from app.schemas.community import NoticeIn, NoticeOut
 from app.schemas.funding import (
     CloseOut,
+    ClawbackIn,
+    DiscontinueIn,
     DiscontinueOut,
+    HiatusIn,
     FundingDetailOut,
     FundingOut,
     FundingReviewIn,
@@ -47,6 +50,7 @@ from app.schemas.wallet import WithdrawalOut
 from app.services import content as content_svc
 from app.services import dividend as div_svc
 from app.services import funding as svc
+from app.services import coins, product, reminders, serial
 from app.services import wallet as wallet_svc
 from app.services.market.mock_exchange import get_market
 
@@ -102,12 +106,21 @@ def review_metrics(work_id: int, db: Session = Depends(get_db)):
     return content_svc.review_metrics(db, w)
 
 
-@router.patch("/episodes/{episode_id}/pricing", response_model=EpisodeOut, summary="회차 유료 지정 (상장 작품만)")
+@router.get("/works/{work_id}/pre-issuance-settlement", summary="발행 전 유료 미리보기 정산 (작가 70 / DIBS 30)")
+def pre_issuance_settlement(work_id: int, since: datetime, until: datetime, db: Session = Depends(get_db)):
+    w = db.get(Work, work_id)
+    if w is None:
+        raise NotFound("WORK_NOT_FOUND", "작품을 찾을 수 없어요")
+    return content_svc.pre_issuance_settlement(db, w, since, until)
+
+
+@router.patch("/episodes/{episode_id}/pricing", response_model=EpisodeOut,
+              summary="유료 미리보기 지정 (4화부터, 기본 300원, 공개 21일 후 무료)")
 def pricing(episode_id: int, body: EpisodePricingIn, db: Session = Depends(get_db)):
     e = db.get(Episode, episode_id)
     if e is None:
         raise NotFound("EPISODE_NOT_FOUND", "회차를 찾을 수 없어요")
-    return content_svc.set_episode_pricing(db, e, body.is_paid, body.price_coin)
+    return content_svc.set_episode_pricing(db, e, body.is_paid, body.price_coin, body.free_unlock_at)
 
 
 # ── 펀딩 심사·운영 ──
@@ -187,19 +200,66 @@ def suspension(funding_id: int, body: SuspendIn, db: Session = Depends(get_db)):
 
 
 @router.post("/fundings/{funding_id}/discontinue", response_model=DiscontinueOut,
-             summary="연재 중단 확정 (남은 작가 지급분을 주주에게 분배, 거래 정지)")
-def discontinue(funding_id: int, body: ReasonIn, db: Session = Depends(get_db)):
+             summary="연재 중단 확정 (불가피한 사유 / 작가 귀책: 남은 지급분·유보금 보유자 분배, 반환 청구, 거래 정지)")
+def discontinue(funding_id: int, body: DiscontinueIn, db: Session = Depends(get_db)):
     f = svc.get_funding(db, funding_id)
-    out = svc.discontinue(db, f, body.reason)
+    out = svc.discontinue(db, f, body.reason, body.kind)
     get_market(db).cancel_all(f)
     return out
 
 
-@router.post("/fundings/{funding_id}/mature", response_model=FundingOut, summary="만기 처리 (상장폐지, 원금 상환 없음)")
-def mature(funding_id: int, force: bool = Query(default=False, description="만기일 전 처리 (시연용)"),
-           db: Session = Depends(get_db)):
+@router.post("/fundings/{funding_id}/complete",
+             summary="시즌 완결 확정 (약정 회차 전이면 조기 완결: 남은 작가 지급분 비율 감액, 나머지 보유자 분배)")
+def complete(funding_id: int, db: Session = Depends(get_db)):
+    return serial.complete_season(db, svc.get_funding(db, funding_id))
+
+
+@router.post("/fundings/{funding_id}/hiatus", summary="휴재 공지 기록 (시즌 누적 8주까지 연재 기한에서 뺌)")
+def hiatus(funding_id: int, body: HiatusIn, db: Session = Depends(get_db)):
+    return serial.record_hiatus(db, svc.get_funding(db, funding_id), body.weeks, body.reason)
+
+
+@router.post("/fundings/{funding_id}/serial-check", summary="연재 지연 판정 (한 달치 경고, 석 달치 귀책 중단)")
+def serial_check(funding_id: int, db: Session = Depends(get_db)):
     f = svc.get_funding(db, funding_id)
-    svc.mature(db, f, force)
+    out = serial.check_delay(db, f)
+    if out["action"] == "DISCONTINUED":
+        get_market(db).cancel_all(f)
+    return out
+
+
+@router.post("/fundings/{funding_id}/clawback", summary="귀책 중단 반환금 수납 → 보유자 분배")
+def clawback(funding_id: int, body: ClawbackIn, db: Session = Depends(get_db)):
+    return serial.collect_clawback(db, svc.get_funding(db, funding_id), body.amount)
+
+
+@router.post("/jobs/deadline-reminders", summary="매일: 청약 마감 임박 알림 (청약자·찜한 회원)")
+def deadline_reminders(db: Session = Depends(get_db)):
+    return reminders.deadline_reminders(db)
+
+
+@router.post("/jobs/expire-coins", summary="매일: 유효기간이 지난 씨앗 만료 (보너스 90일 · 유료 5년)")
+def expire_coins(db: Session = Depends(get_db)):
+    return coins.expire_bonus(db)
+
+
+@router.post("/coin/lots/{lot_id}/iap-refund",
+             summary="인앱 환불 반영 (스토어 환불 알림 대체). 묶음 회수, 모자라면 다음 충전 때 상계")
+def iap_refund(lot_id: int, db: Session = Depends(get_db)):
+    return coins.iap_refund(db, lot_id)
+
+
+@router.post("/jobs/serial-check", summary="매일: 상장 작품 연재 지연 판정")
+def serial_check_all(db: Session = Depends(get_db)):
+    return serial.check_all(db)
+
+
+@router.post("/fundings/{funding_id}/terminate", response_model=FundingOut,
+             summary="권리 종료 (완결 후 12개월 또는 저매출 2분기 연속, 원금 상환 없음)")
+def terminate(funding_id: int, force: bool = Query(default=False, description="조건 충족 전 처리 (시연용)"),
+              db: Session = Depends(get_db)):
+    f = svc.get_funding(db, funding_id)
+    product.terminate(db, f, force)
     get_market(db).cancel_all(f)
     return f
 
@@ -219,11 +279,13 @@ def pay_payout(funding_id: int, seq: int, db: Session = Depends(get_db)):
 @router.post("/revenues", response_model=RevenueOut, status_code=201, summary="매출 입력 (광고·굿즈 등)")
 def add_revenue(body: RevenueIn, db: Session = Depends(get_db)):
     f = svc.get_funding(db, body.funding_id)
-    return div_svc.add_revenue(db, f, body.period, body.source, body.gross, body.deductions, body.note, body.evidence_url)
+    return div_svc.add_revenue(db, f, body.period, body.source, body.gross, body.deductions, body.note, body.evidence_url,
+                               income_type=body.income_type,
+                               direct_costs=body.direct_costs.model_dump() if body.direct_costs else None)
 
 
 @router.post("/fundings/{funding_id}/revenues/aggregate", response_model=RevenueOut,
-             summary="유료 회차 코인 매출 자동 집계")
+             summary="유료 회차 씨앗 매출 자동 집계")
 def aggregate(funding_id: int, body: PeriodIn, db: Session = Depends(get_db)):
     return div_svc.aggregate_paid_episode_revenue(db, svc.get_funding(db, funding_id), body.period)
 

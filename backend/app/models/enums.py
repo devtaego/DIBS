@@ -56,8 +56,17 @@ class AccountKind(StrEnum):
     SYS_ISSUANCE_COST = "SYS_ISSUANCE_COST"
     SYS_PLATFORM_REVENUE = "SYS_PLATFORM_REVENUE"
     SYS_ROYALTY_POOL = "SYS_ROYALTY_POOL"  # 배당 재원
+    # 상장 작품 유료 회차 매출: 결제 시점에 신탁 계좌로 바로 분할 (DIBS 매출 계정을 거치지 않음)
+    SYS_TRUST_RECEIVABLE = "SYS_TRUST_RECEIVABLE"
+    SYS_PARTNER_COUPON = "SYS_PARTNER_COUPON"  # 증권사가 사서 신규 계좌 고객에게 준 코인 (계좌 개설 쿠폰)
+    SYS_PARTNER_POINT = "SYS_PARTNER_POINT"  # 증권사 포인트를 코인으로 바꿔 준 몫 (증권사가 정산)
+    SYS_PROMOTION = "SYS_PROMOTION"  # 출석 코인 등 DIBS 마케팅비
+    SYS_TRUST_RESERVE = "SYS_TRUST_RESERVE"  # 모금액의 최소 유보금 (신탁 보관, 귀책 중단·분쟁 대비)
+    SYS_COIN_EXPIRED = "SYS_COIN_EXPIRED"  # 유효기간이 지난 보너스 씨앗
+    SYS_CREATOR_ESCROW = "SYS_CREATOR_ESCROW"  # 회수 전 유보한 작가 매출 몫 (신탁)
+    SYS_SPECIAL_PAYABLE = "SYS_SPECIAL_PAYABLE"  # 증권사 지급 대기 중인 특별 분배금
     SYS_TAX_WITHHOLDING = "SYS_TAX_WITHHOLDING"
-    SYS_FEE_RESERVE = "SYS_FEE_RESERVE"  # 거래 수수료 중 종목 배당 재원 적립분
+    SYS_BROKER_FEE = "SYS_BROKER_FEE"  # 거래 수수료 0.015% (거래소·증권사 몫, 모의)
 
 
 USER_ACCOUNT_KINDS = {AccountKind.COIN, AccountKind.DEPOSIT, AccountKind.DEPOSIT_LOCKED}
@@ -81,7 +90,7 @@ class FundingStatus(StrEnum):
     ISSUE_FAILED = "ISSUE_FAILED"  # 발행 실패 → 전액 환불
     LISTED = "LISTED"  # 상장·거래 가능
     SUSPENDED = "SUSPENDED"  # 거래 정지
-    MATURED = "MATURED"  # 운용 기간 만료 (처리 방식 미정)
+    TERMINATED = "TERMINATED"  # 권리 종료 (완결 후 12개월·저매출 2분기 연속·작가 매입)
 
 
 class IssuanceStep(StrEnum):
@@ -127,6 +136,11 @@ class PayoutTrigger(StrEnum):
     MILESTONE = "MILESTONE"  # 운영자 확인 후 지급 (분할 지급용)
 
 
+class DiscontinueKind(StrEnum):
+    FAULT = "FAULT"  # 작가 귀책: 유죄 판결·표절·권리 분쟁·계약 위반·연재 기한 초과
+    NO_FAULT = "NO_FAULT"  # 불가피한 사유: 건강·불가항력 (DIBS 확인)
+
+
 class PayoutStatus(StrEnum):
     PENDING = "PENDING"
     PAID = "PAID"
@@ -134,16 +148,25 @@ class PayoutStatus(StrEnum):
 
 
 class RevenueSource(StrEnum):
-    # 순매출을 DIBS / 작가 / 주주로 나누는 재원
+    # 1차(연재) 매출: 유료 회차 · 광고 · 외부 연재 → 작가 60 / 투자자 30 / DIBS 10
+    # 2차 IP·해외: 굿즈 · 판권 등 → 작가 40 / 투자자 25 / DIBS·에이전시 35 (수익구조 설계 v1.8)
     PAID_EPISODE = "PAID_EPISODE"
     AD = "AD"
-    GOODS = "GOODS"
-    # 전액 주주 몫으로 들어가는 재원 (v3.0)
-    EXTERNAL_SERIAL = "EXTERNAL_SERIAL"  # 외부 연재 수익 중 작가 몫 × external_share_bps
-    FEE_RESERVE = "FEE_RESERVE"  # 거래 수수료 적립분
+    GOODS = "GOODS"  # 굿즈 (2차·해외 비율, 외부 직접비만 공제)
+    EXTERNAL_SERIAL = "EXTERNAL_SERIAL"  # 독점 종료 후 외부 플랫폼 연재 정산금 (v2.3: 전액, 실비 공제 후 60/30/10)
+    # 2차·해외: 판권료·로열티·인세·굿즈·해외 연재 수익·해외 선급금 (종류는 SecondaryIncome). 외부 직접비
+    # (법무·번역·현지화 실비)만 빼고 작가 40 / 투자자 25 / Dibs·에이전시 35 (수익구조 설계 v1.8). 증빙 필수
+    SECONDARY_IP = "SECONDARY_IP"
 
 
-HOLDER_ONLY_SOURCES = {RevenueSource.EXTERNAL_SERIAL, RevenueSource.FEE_RESERVE}
+class SecondaryIncome(StrEnum):
+    """2차·해외 수입 종류 (작가 40 / 투자자 25 / DIBS 35로 나누는 재원)."""
+    LICENSE_FEE = "LICENSE_FEE"  # 판권료 (영상·게임 등)
+    ROYALTY = "ROYALTY"  # 로열티 (캐릭터·라이선스)
+    PUBLISHING = "PUBLISHING"  # 인세 (단행본)
+    GOODS = "GOODS"  # 굿즈
+    OVERSEAS_SERIAL = "OVERSEAS_SERIAL"  # 해외 연재 수익
+    OVERSEAS_ADVANCE = "OVERSEAS_ADVANCE"  # 해외 선급금
 
 
 class PostKind(StrEnum):

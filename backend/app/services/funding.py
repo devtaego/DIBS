@@ -3,7 +3,7 @@
 상태 흐름:
   IN_REVIEW → APPROVED → OPEN → (마감) → ALLOCATED → ISSUING → LISTED
                  ↘ REJECTED        ↘ FAILED (목표 미달)  ↘ ISSUE_FAILED (발행 실패)
-  LISTED ⇄ SUSPENDED (거래 정지),  LISTED → MATURED (만료 처리 방식 미정)
+  LISTED ⇄ SUSPENDED (거래 정지),  LISTED → TERMINATED (만기 없음. 종료 규칙·작가 매입은 services/product.py)
 """
 import calendar
 from dataclasses import dataclass, field
@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from app.core import clock
 from app.core.config import settings
 from app.core.errors import Conflict, DomainError, Forbidden, NotFound
-from app.models import Dib, Funding, Holding, Issuance, PayoutSchedule, RewardTier, Subscription, User, Work
+from app.models import ContentEvent, Dib, Funding, Holding, Issuance, PayoutSchedule, RewardTier, Subscription, User, Work
 from app.models.enums import (
     ISSUANCE_ORDER,
     AccountKind,
@@ -23,10 +23,11 @@ from app.models.enums import (
     IssuanceStep,
     PayoutStatus,
     PayoutTrigger,
+    EventType,
     SubscriptionStatus,
     WorkStatus,
 )
-from app.services import ledger
+from app.services import ledger, product, serial
 from app.services.allocation import STRATEGIES, AllocationRequest, get_strategy
 from app.services.ledger import Leg
 from app.services.policy import check_investment_limit, current_mode, ensure_mode_allowed, notify
@@ -40,9 +41,11 @@ MAX_REWARD_TIERS = 5
 # 운영자가 심사 시 덮어쓸 수 있는 조건
 REVIEWABLE_TERMS = {
     "unit_price", "target_units", "max_units_per_user", "open_at", "close_at", "security_type",
-    "creator_bps", "issuance_cost_bps", "platform_fee_bps",
+    "creator_bps", "issuance_cost_bps", "platform_fee_bps", "reserve_bps", "creator_token_bps", "creator_lockup_months",
     "royalty_platform_bps", "royalty_creator_bps", "royalty_holder_bps",
-    "allocation_strategy", "allocation_params", "operating_period_months", "maturity_policy", "risk_note",
+    "royalty_platform_after_bps", "royalty_creator_after_bps", "royalty_holder_after_bps",
+    "allocation_strategy", "allocation_params", "offering_round", "risk_note", "buyback_enabled",
+    "committed_episodes", "monthly_quota", "buffer_episodes",
 }
 
 
@@ -59,19 +62,27 @@ def _require(f: Funding, *statuses: FundingStatus) -> None:
 
 
 def _validate_terms(f: Funding) -> None:
-    if f.creator_bps + f.issuance_cost_bps + f.platform_fee_bps != 10000:
+    if f.creator_bps + f.issuance_cost_bps + f.reserve_bps + f.platform_fee_bps != 10000:
         raise DomainError("INVALID_TERMS", "모금액 배분율 합계는 100%여야 해요")
     if f.royalty_platform_bps + f.royalty_creator_bps + f.royalty_holder_bps != 10000:
-        raise DomainError("INVALID_TERMS", "저작권료 배분율 합계는 100%여야 해요")
+        raise DomainError("INVALID_TERMS", "회수 전 배당 재원 배분율 합계는 100%여야 해요")
+    if f.royalty_platform_after_bps + f.royalty_creator_after_bps + f.royalty_holder_after_bps != 10000:
+        raise DomainError("INVALID_TERMS", "회수 후 배당 재원 배분율 합계는 100%여야 해요")
     if f.allocation_strategy not in STRATEGIES:
         raise DomainError("INVALID_TERMS", f"배정 방식은 {STRATEGIES} 중 하나여야 해요")
     get_strategy(f.allocation_strategy, f.allocation_params)  # 파라미터 검증
+    serial.validate_commitment(f)  # 시즌 약정 회차·비축분
     if f.open_at and f.close_at:
         days = (f.close_at - f.open_at).days
         if not settings.min_funding_days <= days <= settings.max_funding_days:
             raise DomainError("INVALID_TERMS", f"모집 기간은 {settings.min_funding_days}~{settings.max_funding_days}일이에요")
     if not settings.min_target_amount <= f.target_amount <= settings.max_target_amount:
-        raise DomainError("INVALID_TERMS", "모집 목표금액이 허용 범위를 벗어나요")
+        raise DomainError("INVALID_TERMS", f"모집 목표금액은 {settings.min_target_amount:,}원 이상이어야 해요")
+    if not f.offering_round and f.open_at:
+        f.offering_round = f.open_at.strftime("%Y-%m")  # 기본: 모집 시작 달의 공모 회차
+    cap = product.per_user_cap_amount(f.target_amount) // f.unit_price
+    if f.max_units_per_user is None or f.max_units_per_user > cap:
+        f.max_units_per_user = max(1, cap)  # 1인 한도: 3,000만 원과 발행액 5% 중 작은 금액
 
 
 # ───────────────────────────── 신청·심사·오픈 ─────────────────────────────
@@ -81,9 +92,17 @@ def apply_funding(db: Session, creator: User, work: Work, data: dict, tiers: lis
         raise Forbidden("NOT_WORK_OWNER", "내 작품만 펀딩을 신청할 수 있어요")
     if work.status != WorkStatus.PUBLISHED:
         raise Conflict("WORK_NOT_PUBLISHED", "공개된 작품만 펀딩을 신청할 수 있어요")
-    exists = db.scalar(select(Funding.id).where(Funding.work_id == work.id, Funding.status.in_(ACTIVE_FUNDING_STATUSES)))
+    # 이전 시즌이 완결 처리됐으면(완결 후 12개월 꼬리 기간) 다음 시즌 펀딩을 열 수 있다
+    exists = db.scalar(select(Funding.id).where(Funding.work_id == work.id, Funding.status.in_(ACTIVE_FUNDING_STATUSES),
+                                                Funding.completed_at.is_(None)))
     if exists:
         raise Conflict("FUNDING_ALREADY_ACTIVE", "이 작품은 이미 진행 중인 펀딩이 있어요")
+    last_fail = db.scalar(select(func.max(Funding.failed_at)).where(Funding.work_id == work.id,
+                                                                    Funding.status == FundingStatus.FAILED))
+    if last_fail is not None:
+        until = last_fail + timedelta(days=settings.funding_retry_cooldown_days)
+        if clock.now() < until:
+            raise Conflict("RETRY_COOLDOWN", f"펀딩이 목표에 못 미친 작품은 {until:%m월 %d일}부터 다시 신청할 수 있어요")
     if len(tiers) > MAX_REWARD_TIERS:
         raise DomainError("TOO_MANY_TIERS", f"리워드 티어는 최대 {MAX_REWARD_TIERS}개예요")
 
@@ -91,6 +110,7 @@ def apply_funding(db: Session, creator: User, work: Work, data: dict, tiers: lis
     db.add(f)
     db.flush()
     _validate_terms(f)
+    product.check_funding_gate(db, work.id, f.target_amount)  # 파일럿 열람자 기준선·목표 금액 상한
     for t in tiers:
         db.add(RewardTier(funding_id=f.id, **t))
     db.flush()
@@ -109,18 +129,20 @@ def review_funding(db: Session, f: Funding, approve: bool, terms: dict, note: st
             raise DomainError("INVALID_TERMS", f"수정할 수 없는 항목: {k}")
         setattr(f, k, v)
     _validate_terms(f)
+    serial.validate_commitment(f, check_buffer=True)
     if not (f.open_at and f.close_at):
         raise DomainError("INVALID_TERMS", "모집 시작·마감 시각을 정해 주세요")
 
-    schedule = payout_schedule or settings.default_payout_schedule  # v3.0 기본: 상장 40% · 10화 30% · 20화 30%
+    schedule = payout_schedule or settings.default_payout_schedule  # 상장 40% · 약정 절반 30% · 약정 완결 30%
     if sum(s["bps"] for s in schedule) != 10000:
         raise DomainError("INVALID_PAYOUT_SCHEDULE", "작가 지급 비율 합계는 100%여야 해요")
     for old in db.scalars(select(PayoutSchedule).where(PayoutSchedule.funding_id == f.id)):
         db.delete(old)
     db.flush()
     for i, s in enumerate(schedule, start=1):
+        need = serial.episodes_for(f.committed_episodes, s["episodes_bps"]) if s.get("episodes_bps") else None
         db.add(PayoutSchedule(funding_id=f.id, seq=i, bps=s["bps"], trigger=PayoutTrigger(s["trigger"]),
-                              milestone_note=s.get("milestone_note")))
+                              milestone_note=s.get("milestone_note"), episodes_required=need))
     f.status = FundingStatus.APPROVED
     return f
 
@@ -147,8 +169,17 @@ def _check_can_subscribe(db: Session, user: User, f: Funding) -> None:
         raise Forbidden("KYC_REQUIRED", "본인인증 후 청약할 수 있어요")
     if not user.risk_checked_at:
         raise Forbidden("RISK_PROFILE_REQUIRED", "투자성향 확인 후 청약할 수 있어요")
+    if user.birth_date and not user.is_adult(now.date()):
+        raise Forbidden("UNDERAGE", f"만 {settings.adult_age}세 이상부터 투자할 수 있어요")
     if db.get(Work, f.work_id).creator_id == user.id:
         raise Forbidden("SELF_INVEST_FORBIDDEN", "창작자는 자기 작품에 청약할 수 없어요")
+
+
+def _check_first_time_cap(user: User, f: Funding, units: int) -> None:
+    """투자 경험이 없다고 답한 고객은 1인 한도보다 작은 소액 한도(기본 10만 원)를 적용한다 (민원 위험 완화)."""
+    cap = settings.first_time_cap_amount
+    if user.no_investment_experience and units * f.unit_price > cap:
+        raise DomainError("FIRST_TIME_CAP", f"투자 경험이 없는 고객은 {cap:,}원까지 청약할 수 있어요")
 
 
 def _is_locked(f: Funding) -> bool:
@@ -159,8 +190,9 @@ def _validate_units_and_tier(db: Session, f: Funding, units: int, tier_id: int |
                              shipping: dict | None, exclude_sub_id: int | None = None) -> None:
     if units < 1:
         raise DomainError("INVALID_UNITS", "1조각 이상 청약해 주세요")
-    if f.max_units_per_user and units > f.max_units_per_user:
-        raise DomainError("MAX_UNITS_EXCEEDED", f"1인 최대 {f.max_units_per_user}조각까지 청약할 수 있어요")
+    cap = product.per_user_cap_units(f)
+    if units > cap:
+        raise DomainError("MAX_UNITS_EXCEEDED", f"1인 최대 {cap}조각까지 청약할 수 있어요")
     if tier_id is None:
         return
     tier = db.get(RewardTier, tier_id)
@@ -196,6 +228,7 @@ def subscribe(db: Session, user: User, f: Funding, units: int, tier_id: int | No
         raise Conflict("ALREADY_SUBSCRIBED", "이미 청약했어요. 수량 변경을 이용해 주세요")
     # 취소 후 재청약은 '증액'과 같아 잠금 시간에도 허용하고, 동점 순위(first_subscribed_at)는 새로 매긴다
     _validate_units_and_tier(db, f, units, tier_id, shipping)
+    _check_first_time_cap(user, f, units)
     check_investment_limit(db, user, f.mode, f.id, units * f.unit_price)
 
     now = clock.now()
@@ -222,6 +255,7 @@ def change_subscription(db: Session, user: User, f: Funding, units: int,
     tier_id = tier_id if tier_id is not None else sub.requested_tier_id
     shipping = shipping if shipping is not None else sub.shipping
     _validate_units_and_tier(db, f, units, tier_id, shipping, exclude_sub_id=sub.id)
+    _check_first_time_cap(user, f, units)
     check_investment_limit(db, user, f.mode, f.id, delta * f.unit_price)
     sub.units, sub.requested_tier_id, sub.shipping = units, tier_id, shipping
     _lock_deposit(db, user.id, f, delta * f.unit_price, sub.id)
@@ -295,11 +329,15 @@ def close_funding(db: Session, f: Funding, force: bool = False) -> CloseResult:
                    "묶여 있던 예치금을 모두 돌려드렸어요.", "funding", f.id)
         if legs_by_user:
             ledger.post(db, "FUNDING_FAILED_RELEASE", legs_by_user, f.mode, "funding", f.id)
-        f.status = FundingStatus.FAILED
+        f.status, f.failed_at = FundingStatus.FAILED, clock.now()
         return CloseResult(f.status, total, f.target_units)
 
-    strategy = get_strategy(f.allocation_strategy, f.allocation_params)
-    reqs = [AllocationRequest(s.id, s.units, (s.first_subscribed_at, s.id)) for s in subs]
+    params = dict(f.allocation_params or {})
+    if f.allocation_strategy == "EQUAL_THEN_PRO_RATA":
+        params["lottery_seed"] = f.id  # 균등분이 참여자보다 적으면 공개 추첨 (시드 = 펀딩 번호)
+    strategy = get_strategy(f.allocation_strategy, params)
+    early = early_readers(db, f)
+    reqs = [AllocationRequest(s.id, s.units, (s.first_subscribed_at, s.id), s.user_id in early) for s in subs]
     alloc = strategy.allocate(reqs, f.target_units)
 
     legs, escrow_total, result = [], 0, []
@@ -311,7 +349,8 @@ def close_funding(db: Session, f: Funding, force: bool = False) -> CloseResult:
         escrow_total += cost
         s.allocated_units = a
         s.status = SubscriptionStatus.ALLOCATED if a > 0 else SubscriptionStatus.REFUNDED
-        result.append({"subscription_id": s.id, "user_id": s.user_id, "requested": s.units, "allocated": a})
+        result.append({"subscription_id": s.id, "user_id": s.user_id, "requested": s.units, "allocated": a,
+                       "early_reader": s.user_id in early})
         if a > 0:
             notify(db, s.user_id, "ALLOCATED", f"「{work.title}」 {a}조각이 배정됐어요",
                    f"청약 {s.units}조각 중 {a}조각 배정, {refund:,}원은 바로 돌려드렸어요.", "funding", f.id)
@@ -324,6 +363,34 @@ def close_funding(db: Session, f: Funding, force: bool = False) -> CloseResult:
     _assign_rewards(db, f, subs, work)
     f.status = FundingStatus.ALLOCATED
     return CloseResult(f.status, total, f.target_units, result)
+
+
+def prior_season_holders(db: Session, f: Funding) -> set[int]:
+    """같은 작품 이전 시즌 펀딩을 보유한 회원 (다음 시즌 우선 청약, v5.0)."""
+    return set(db.scalars(select(Holding.user_id).join(Funding, Funding.id == Holding.funding_id).where(
+        Funding.work_id == f.work_id, Funding.id != f.id, Holding.mode == f.mode, Holding.units > 0)))
+
+
+def early_readers(db: Session, f: Funding) -> set[int]:
+    """우선 배정 대상 = 초기 독자 ∪ 이전 시즌 보유자.
+
+    초기 독자는 공짜 찜만으로 우선권을 얻지 못하도록 세 조건을 모두 본다.
+    1) 모집 시작 7일 전까지 찜  2) 모집 시작 전 이 작품 회차 완독 1회 이상  3) 본인인증 계정
+    """
+    return _early_readers(db, f) | prior_season_holders(db, f)
+
+
+def _early_readers(db: Session, f: Funding) -> set[int]:
+    open_at = f.open_at or clock.now()
+    dib_cutoff = open_at - timedelta(days=settings.early_reader_dib_days_before)
+    dibbed = set(db.scalars(select(Dib.user_id).join(User, User.id == Dib.user_id).where(
+        Dib.work_id == f.work_id, Dib.created_at <= dib_cutoff, User.kyc_verified.is_(True))))
+    if not dibbed:
+        return set()
+    readers = set(db.scalars(select(ContentEvent.user_id).where(
+        ContentEvent.work_id == f.work_id, ContentEvent.event_type == EventType.VIEW_COMPLETE,
+        ContentEvent.occurred_at < open_at, ContentEvent.user_id.in_(dibbed))))
+    return dibbed & readers
 
 
 def _assign_rewards(db: Session, f: Funding, subs: list[Subscription], work: Work) -> None:
@@ -407,16 +474,30 @@ def _list_security(db: Session, f: Funding) -> None:
         notify(db, s.user_id, "LISTED", f"「{work.title}」 조각이 상장됐어요", "이제 마켓에서 사고팔 수 있어요.",
                "funding", f.id)
 
-    # 모금액 배분: 발행 비용 / DIBS 수수료 / 작가 지급분(나머지)
+    # 창작자 토큰: 전체 발행량의 creator_token_bps (투자자 배정분 위에 추가 발행), 보호예수 동안 매도 불가
+    investor_units = sum(s.allocated_units for s in subs)
+    creator_units = creator_token_units(investor_units, f.creator_token_bps)
+    if creator_units:
+        db.add(Holding(user_id=work.creator_id, funding_id=f.id, mode=f.mode, units=creator_units, avg_price=0,
+                       locked_until=add_months(clock.now(), f.creator_lockup_months)))
+        notify(db, work.creator_id, "CREATOR_TOKEN", f"「{work.title}」 창작자 토큰 {creator_units:,}조각을 받았어요",
+               f"보호예수 {f.creator_lockup_months}개월 뒤부터 팔 수 있어요.", "funding", f.id)
+
+    # 모금액 배분: 발행 실비 / 최소 유보금(신탁) / DIBS 운영비 / 작가 지급분(나머지)
     issuance_cost = total * f.issuance_cost_bps // 10000
+    reserve = total * f.reserve_bps // 10000
     platform_fee = total * f.platform_fee_bps // 10000
-    creator_total = total - issuance_cost - platform_fee
-    ledger.post(db, "LISTING_SETTLEMENT", [
+    creator_total = total - issuance_cost - reserve - platform_fee
+    legs = [
         Leg(ledger.sys(db, AccountKind.SYS_FUNDING_ESCROW, f.mode), -total),
         Leg(ledger.sys(db, AccountKind.SYS_ISSUANCE_COST, f.mode), issuance_cost),
         Leg(ledger.sys(db, AccountKind.SYS_PLATFORM_REVENUE, f.mode), platform_fee),
         Leg(ledger.sys(db, AccountKind.SYS_CREATOR_PAYABLE, f.mode), creator_total),
-    ], f.mode, "funding", f.id)
+    ]
+    if reserve:
+        legs.append(Leg(ledger.sys(db, AccountKind.SYS_TRUST_RESERVE, f.mode), reserve))
+    ledger.post(db, "LISTING_SETTLEMENT", legs, f.mode, "funding", f.id)
+    f.reserve_balance = reserve
 
     schedules = list(db.scalars(select(PayoutSchedule).where(PayoutSchedule.funding_id == f.id)
                                 .order_by(PayoutSchedule.seq)))
@@ -431,6 +512,7 @@ def _list_security(db: Session, f: Funding) -> None:
     f.status = FundingStatus.LISTED
     f.reference_price = f.last_price = f.unit_price  # 상장일 기준가 = 공모가
     f.listed_at = clock.now()
+    serial.mark_listing(db, f)  # 시즌 진행 기준점
     f.exclusive_until = add_months(f.listed_at, f.exclusive_months)  # 이 날까지 DIBS 선공개 독점
 
 
@@ -446,14 +528,7 @@ def _pay(db: Session, f: Funding, work: Work, ps: PayoutSchedule) -> None:
 
 
 def pay_milestone(db: Session, f: Funding, seq: int) -> PayoutSchedule:
-    _require(f, FundingStatus.LISTED, FundingStatus.SUSPENDED)
-    ps = db.scalar(select(PayoutSchedule).where(PayoutSchedule.funding_id == f.id, PayoutSchedule.seq == seq))
-    if ps is None:
-        raise NotFound("PAYOUT_NOT_FOUND", "지급 일정을 찾을 수 없어요")
-    if ps.status != PayoutStatus.PENDING:
-        raise Conflict("PAYOUT_ALREADY_DONE", "이미 처리된 지급이에요")
-    _pay(db, f, db.get(Work, f.work_id), ps)
-    return ps
+    return serial.pay_milestone(db, f, seq)
 
 
 def fail_issuance(db: Session, f: Funding, reason: str) -> Funding:
@@ -480,14 +555,18 @@ def fail_issuance(db: Session, f: Funding, reason: str) -> Funding:
     return f
 
 
+def creator_token_units(investor_units: int, creator_token_bps: int) -> int:
+    """창작자 토큰 수량: 전체 발행량(투자자 + 창작자)의 creator_token_bps가 되도록 추가 발행한다.
+    예) 투자자 9,500조각, 5% → 창작자 500조각 (전체 10,000조각 중 5%)."""
+    if creator_token_bps <= 0 or investor_units <= 0:
+        return 0
+    return investor_units * creator_token_bps // (10000 - creator_token_bps)
+
+
 def add_months(dt, months: int):
     y, m = divmod(dt.month - 1 + months, 12)
     year, month = dt.year + y, m + 1
     return dt.replace(year=year, month=month, day=min(dt.day, calendar.monthrange(year, month)[1]))
-
-
-def maturity_date(f: Funding):
-    return add_months(f.listed_at, f.operating_period_months) if f.listed_at else None
 
 
 def _holders(db: Session, f: Funding) -> list[Holding]:
@@ -495,61 +574,32 @@ def _holders(db: Session, f: Funding) -> list[Holding]:
                                                  Holding.units > 0).order_by(Holding.user_id)))
 
 
-def discontinue(db: Session, f: Funding, reason: str) -> dict:
-    """연재 중단 확정 (v3.0): 남은 작가 지급분을 취소하고 현재 주주에게 보유 비율대로 나눠 준다."""
-    _require(f, FundingStatus.LISTED, FundingStatus.SUSPENDED)
-    if f.discontinued_at:
-        raise Conflict("ALREADY_DISCONTINUED", "이미 연재 중단 처리된 종목이에요")
-    work = db.get(Work, f.work_id)
-    pending = list(db.scalars(select(PayoutSchedule).where(PayoutSchedule.funding_id == f.id,
-                                                           PayoutSchedule.status == PayoutStatus.PENDING)))
-    remaining = sum(p.amount or 0 for p in pending)
-    for p in pending:
-        p.status = PayoutStatus.CANCELLED
-    holders = _holders(db, f)
-    total_units = sum(h.units for h in holders)
-    distributed = 0
-    if remaining and total_units:
-        legs = [Leg(ledger.sys(db, AccountKind.SYS_CREATOR_PAYABLE, f.mode), -remaining)]
-        for h in holders:
-            amt = remaining * h.units // total_units
-            distributed += amt
-            legs.append(Leg(ledger.user_accounts(db, h.user_id, f.mode).deposit, amt))
-            notify(db, h.user_id, "DISCONTINUED_REFUND", f"「{work.title}」 연재 중단으로 미지급 제작비를 나눠 드렸어요",
-                   f"{amt:,}원이 예치금으로 들어왔어요.", "funding", f.id)
-        legs.append(Leg(ledger.sys(db, AccountKind.SYS_PLATFORM_REVENUE, f.mode), remaining - distributed))
-        ledger.post(db, "DISCONTINUE_DISTRIBUTION", legs, f.mode, "funding", f.id, memo=reason)
-    f.discontinued_at, f.status, f.review_note = clock.now(), FundingStatus.SUSPENDED, reason
-    return {"cancelled_payout_amount": remaining, "distributed": distributed, "holders": len(holders)}
+def discontinue(db: Session, f: Funding, reason: str, kind: str = "NO_FAULT") -> dict:
+    """연재 중단 확정: services/serial.py (불가피한 사유 / 작가 귀책)."""
+    return serial.discontinue(db, f, reason, kind)
 
 
-def mature(db: Session, f: Funding, force: bool = False) -> Funding:
-    """운용 기간 만기 (v3.0): 상장폐지·증권 소멸. 원금 상환 없음. 마지막 분기 배당은 만기 후에도 계산할 수 있다."""
-    _require(f, FundingStatus.LISTED, FundingStatus.SUSPENDED)
-    due = maturity_date(f)
-    if not force and clock.now() < due:
-        raise Conflict("MATURITY_NOT_REACHED", f"만기일({due.date()}) 전이에요")
-    work = db.get(Work, f.work_id)
-    for h in _holders(db, f):
-        notify(db, h.user_id, "MATURED", f"「{work.title}」 운용 기간이 끝나 상장폐지됐어요",
-               "마지막 분기 배당은 예정대로 지급돼요. 원금 상환은 없어요.", "funding", f.id)
-    f.status, f.matured_at = FundingStatus.MATURED, clock.now()
-    return f
+def breakeven(f: Funding, price_coin: int, monthly_episodes: int) -> list[dict]:
+    """손익분기 규모 공시 (v5.0). 회수 전 투자자 몫(세후)으로 시즌 안·상품 기간 안에 원금을 돌려받는 데 필요한 규모.
 
-
-def breakeven(f: Funding, price_coin: int, monthly_episodes: int, target_yield_bps: int = 500) -> list[dict]:
-    """손익분기 독자 규모 공시 (기획안 v3.0 6장). 1년차 DIBS 안 유료 회차 매출만으로 계산."""
-    raise_amount = f.target_amount
-    years = max(1, f.operating_period_months // 12)
+    완결 후 매출은 연재 때보다 작으므로 시즌 매출 곡선으로 '연재 수준 환산 개월'을 쓴다.
+    """
     out = []
-    for label, holder_need in [(f"연 배당수익률 {target_yield_bps / 100:g}%", raise_amount * target_yield_bps // 10000),
-                               (f"{years}년 안에 원금만큼 배당", raise_amount // years)]:
-        net_need = holder_need * 10000 / f.royalty_holder_bps
+    tax = 1 - settings.dividend_tax_bps / 10000
+    holder = f.royalty_holder_bps / 10000
+    curve = product.season_curve()
+    for label, months in (("시즌 연재 기간 안에 원금 회수", settings.season_months),
+                          ("상품 기간 안에 원금 회수", product.term_months())):
+        eff = sum(curve[:months])  # 연재 수준으로 환산한 개월 수
+        holder_need = f.target_amount / eff  # 연재 중 월 투자자 몫(세후)
+        net_need = holder_need / tax / holder
         gross_need = net_need * 10000 / (10000 - settings.inapp_fee_bps)
-        monthly_unlocks = gross_need / 12 / price_coin
-        out.append({"goal": label, "holder_dividend_per_year": int(holder_need), "net_revenue_per_year": round(net_need),
-                    "paid_unlocks_per_month": round(monthly_unlocks),
-                    "buyers_per_episode": round(monthly_unlocks / monthly_episodes)})
+        unlocks = gross_need / price_coin
+        payers_per_ep = unlocks / monthly_episodes
+        out.append({"goal": f"{label} ({months}개월)", "holder_dividend_per_year": round(holder_need * 12),
+                    "net_revenue_per_year": round(net_need * 12), "paid_unlocks_per_month": round(unlocks),
+                    "buyers_per_episode": round(payers_per_ep),
+                    "monthly_readers": round(payers_per_ep / (settings.assumed_pay_rate_bps / 10000))})
     return out
 
 

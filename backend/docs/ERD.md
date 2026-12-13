@@ -35,8 +35,9 @@ stateDiagram-v2
     LISTED --> SUSPENDED: 거래 정지
     SUSPENDED --> LISTED: 정지 해제
     LISTED --> SUSPENDED: 연재 중단 확정 (미지급분 주주 분배)
-    LISTED --> MATURED: 운용 기간 3년 만기 (상장폐지, 원금 상환 없음)
-    SUSPENDED --> MATURED: 만기
+    LISTED --> TERMINATED: 권리 종료 (완결 후 3년 / 저매출 2분기 연속, 원금 상환 없음)
+    SUSPENDED --> TERMINATED: 권리 종료
+    LISTED --> TERMINATED: 작가 매입 (최근 4분기 분배금 × 3)
 ```
 
 ### 청약 (subscriptions.status)
@@ -70,17 +71,18 @@ stateDiagram-v2
 | 이벤트 | 출금 계정 (−) | 입금 계정 (+) |
 |---|---|---|
 | 코인 충전 | SYS_PG | COIN |
-| 유료 회차 구매 | COIN | SYS_COIN_REVENUE |
+| 유료 미리보기 구매 (4화부터, 공개 21일 후 무료) | COIN | SYS_COIN_REVENUE |
 | 예치금 입금 | SYS_BANK | DEPOSIT |
 | 청약 | DEPOSIT | DEPOSIT_LOCKED |
 | 마감·배정 | DEPOSIT_LOCKED | SYS_FUNDING_ESCROW (배정분) + DEPOSIT (초과분 환불) |
 | 펀딩 실패 | DEPOSIT_LOCKED | DEPOSIT |
-| 상장 정산 | SYS_FUNDING_ESCROW | SYS_CREATOR_PAYABLE 80% · SYS_ISSUANCE_COST 10% · SYS_PLATFORM_REVENUE 10% |
+| 상장 정산 | SYS_FUNDING_ESCROW | SYS_CREATOR_PAYABLE 80% · SYS_ISSUANCE_COST 12% · SYS_PLATFORM_REVENUE 8% |
 | 작가 지급 (상장 40% · 마일스톤 30% · 30%) | SYS_CREATOR_PAYABLE | 작가 DEPOSIT |
 | 연재 중단 분배 | SYS_CREATOR_PAYABLE (미지급분) | 주주 DEPOSIT (보유 비율) |
 | 매수 주문 | DEPOSIT | DEPOSIT_LOCKED (금액 + 수수료) |
-| 체결 | 매수자 DEPOSIT_LOCKED | 매도자 DEPOSIT (− 매도 수수료) · SYS_PLATFORM_REVENUE (수수료 80%) · SYS_FEE_RESERVE (수수료 20%) |
-| 배당 지급 | SYS_ROYALTY_POOL · SYS_FEE_RESERVE | 주주 DEPOSIT (세후) · SYS_TAX_WITHHOLDING · 작가 DEPOSIT · SYS_PLATFORM_REVENUE |
+| 체결 | 매수자 DEPOSIT_LOCKED | 매도자 DEPOSIT (− 매도 수수료) · SYS_BROKER_FEE (매수·매도 수수료 0.015%, 거래소·증권사 몫) |
+| 배당 지급 | SYS_ROYALTY_POOL | 주주 DEPOSIT (세후) · SYS_TAX_WITHHOLDING · 작가 DEPOSIT · SYS_PLATFORM_REVENUE (회수 전 45·30·25 → 회수 후 35·40·25) |
+| 작가 매입 | 작가 DEPOSIT | 주주 DEPOSIT (보유 비율) |
 
 코인 → 예치금 방향의 분개는 원장 계층에서 거부됩니다 (`COIN_TO_DEPOSIT_FORBIDDEN`).
 
@@ -93,6 +95,59 @@ erDiagram
         enum kind
         integer owner_id FK
         enum mode
+    }
+    broker_events {
+        integer id PK
+        string broker
+        string event_id
+        string event_type
+        integer funding_id FK
+        json payload
+        datetime received_at
+    }
+    broker_links {
+        integer id PK
+        integer user_id FK
+        string broker
+        string link_ref
+        boolean is_new_account
+        integer coupon_coin
+        datetime linked_at
+        datetime unlinked_at
+    }
+    broker_notices {
+        integer id PK
+        string broker
+        integer funding_id FK
+        string kind
+        json payload
+        datetime created_at
+    }
+    broker_offering_states {
+        integer id PK
+        string broker
+        integer funding_id FK
+        integer subscribed_units
+        integer participants
+        integer allocated_units
+        datetime registry_as_of
+        json holder_registry
+        json paid_runs
+        datetime updated_at
+    }
+    coin_lots {
+        integer id PK
+        integer user_id FK
+        string source
+        bigint amount
+        bigint remaining
+        bigint paid_amount
+        datetime expires_at
+        string status
+        string package_id
+        integer parent_lot_id FK
+        integer journal_id FK
+        datetime created_at
     }
     content_events {
         integer id PK
@@ -131,11 +186,15 @@ erDiagram
         date record_date
         date pay_date
         bigint net_revenue
-        bigint holder_direct
+        string phase
+        boolean recouped_now
         bigint holder_pool
         bigint creator_amount
         bigint platform_amount
         bigint residual
+        bigint creator_escrow
+        bigint escrow_released
+        bigint clawback_applied
         integer total_units
         double per_unit_gross
         enum status
@@ -149,6 +208,7 @@ erDiagram
         integer work_id FK
         integer price_coin
         integer journal_id FK
+        integer funding_id FK
         datetime unlocked_at
     }
     episodes {
@@ -157,8 +217,9 @@ erDiagram
         integer no
         string title
         string content_url
-        boolean is_paid
+        boolean paid_preview
         integer price_coin
+        datetime free_unlock_at
         datetime created_at
         datetime updated_at
     }
@@ -178,18 +239,40 @@ erDiagram
         integer creator_bps
         integer issuance_cost_bps
         integer platform_fee_bps
+        integer reserve_bps
+        integer creator_token_bps
+        integer creator_lockup_months
         integer royalty_platform_bps
         integer royalty_creator_bps
         integer royalty_holder_bps
+        integer royalty_platform_after_bps
+        integer royalty_creator_after_bps
+        integer royalty_holder_after_bps
+        string recouped_period
         string allocation_strategy
         json allocation_params
-        integer operating_period_months
-        string maturity_policy
+        string offering_round
         integer exclusive_months
         datetime exclusive_until
         integer external_share_bps
-        datetime matured_at
+        datetime failed_at
+        datetime completed_at
+        datetime terminated_at
+        string termination_reason
+        boolean buyback_enabled
         datetime discontinued_at
+        string discontinue_kind
+        integer committed_episodes
+        integer monthly_quota
+        integer buffer_episodes
+        integer hiatus_weeks_used
+        integer episodes_at_listing
+        datetime delay_warned_at
+        boolean early_completed
+        bigint creator_escrow_balance
+        bigint reserve_balance
+        bigint clawback_due
+        bigint clawback_collected
         integer reference_price
         integer last_price
         datetime listed_at
@@ -205,6 +288,7 @@ erDiagram
         integer units
         integer locked_units
         integer avg_price
+        datetime locked_until
         datetime created_at
         datetime updated_at
     }
@@ -261,7 +345,7 @@ erDiagram
         integer units
         integer remaining_units
         enum status
-        integer fee_bps
+        integer fee_ppm
         bigint locked_amount
         date trade_date
         datetime created_at
@@ -274,9 +358,19 @@ erDiagram
         integer bps
         enum trigger
         string milestone_note
+        integer episodes_required
         enum status
         bigint amount
         integer paid_journal_id FK
+    }
+    phone_otps {
+        integer id PK
+        string phone
+        string code_hash
+        datetime expires_at
+        integer attempts
+        boolean used
+        datetime created_at
     }
     post_reports {
         integer id PK
@@ -336,6 +430,25 @@ erDiagram
         datetime created_at
         datetime updated_at
     }
+    social_accounts {
+        integer id PK
+        integer user_id FK
+        string provider
+        string provider_user_id
+        string email
+        datetime created_at
+    }
+    special_distributions {
+        integer id PK
+        integer funding_id FK
+        string kind
+        bigint amount
+        json lines
+        string status
+        text memo
+        datetime created_at
+        datetime paid_at
+    }
     subscriptions {
         integer id PK
         integer funding_id FK
@@ -366,7 +479,6 @@ erDiagram
         integer seller_id FK
         bigint buy_fee
         bigint sell_fee
-        bigint fee_reserve
         integer journal_id FK
         datetime created_at
     }
@@ -387,8 +499,13 @@ erDiagram
         string avatar_url
         string risk_level
         datetime risk_checked_at
+        boolean no_investment_experience
         string broker_name
         string broker_account_masked
+        datetime account_changed_at
+        bigint coin_debt
+        date birth_date
+        string phone
         datetime created_at
         datetime updated_at
     }
@@ -410,6 +527,7 @@ erDiagram
         text synopsis
         string cover_url
         enum status
+        string age_rating
         boolean rights_declared
         text prior_contract_note
         text review_note
@@ -417,12 +535,17 @@ erDiagram
         datetime updated_at
     }
     accounts ||--o{ postings : "account_id"
+    coin_lots ||--o{ coin_lots : "parent_lot_id"
     dividend_runs ||--o{ dividend_payments : "run_id"
     episodes ||--o{ content_events : "episode_id"
     episodes ||--o{ episode_unlocks : "episode_id"
     episodes ||--o{ posts : "episode_id"
+    fundings ||--o{ broker_events : "funding_id"
+    fundings ||--o{ broker_notices : "funding_id"
+    fundings ||--o{ broker_offering_states : "funding_id"
     fundings ||--o{ content_events : "funding_id"
     fundings ||--o{ dividend_runs : "funding_id"
+    fundings ||--o{ episode_unlocks : "funding_id"
     fundings ||--o{ holdings : "funding_id"
     fundings ||--o{ issuances : "funding_id"
     fundings ||--o{ notices : "funding_id"
@@ -430,8 +553,10 @@ erDiagram
     fundings ||--o{ payout_schedules : "funding_id"
     fundings ||--o{ revenue_records : "funding_id"
     fundings ||--o{ reward_tiers : "funding_id"
+    fundings ||--o{ special_distributions : "funding_id"
     fundings ||--o{ subscriptions : "funding_id"
     fundings ||--o{ trades : "funding_id"
+    journals ||--o{ coin_lots : "journal_id"
     journals ||--o{ dividend_runs : "journal_id"
     journals ||--o{ episode_unlocks : "journal_id"
     journals ||--o{ payout_schedules : "paid_journal_id"
@@ -446,6 +571,8 @@ erDiagram
     shorts ||--o{ content_events : "short_id"
     shorts ||--o{ posts : "short_id"
     users ||--o{ accounts : "owner_id"
+    users ||--o{ broker_links : "user_id"
+    users ||--o{ coin_lots : "user_id"
     users ||--o{ content_events : "user_id"
     users ||--o{ dibs : "user_id"
     users ||--o{ dividend_payments : "user_id"
@@ -455,6 +582,7 @@ erDiagram
     users ||--o{ orders : "user_id"
     users ||--o{ post_reports : "reporter_id"
     users ||--o{ posts : "author_id"
+    users ||--o{ social_accounts : "user_id"
     users ||--o{ subscriptions : "user_id"
     users ||--o{ trades : "buyer_id"
     users ||--o{ trades : "seller_id"

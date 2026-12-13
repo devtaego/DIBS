@@ -1,17 +1,18 @@
 """내부 모의 상대매매 엔진.
 
 규칙 (기획안 v2.0 STEP 5)
-1. 지정가 주문만, 같은 가격끼리만 체결 (가격 우선이 아니라 '가격 일치' + 시간 우선)
+1. 지정가 + 시장가(v2.3). 지정가는 같은 가격끼리만 체결 ('가격 일치' + 시간 우선), 호가 단위 10원
+   시장가는 최우선 반대 호가 한 단계에서 체결하고 남은 수량은 취소
 2. 가격제한폭: 기준가(전일 종가) ±30%. 상장일 기준가 = 공모가
 3. 24시간 거래, 매일 04:00~04:30 점검, 미체결 주문은 자정에 자동 취소
-4. 수수료: 매수 1.0% (5조각 이상 0.8%), 매도 1.0% — 그중 20%는 종목 배당 재원으로 적립 (v3.0)
+4. 수수료: 매수·매도 0.015%, 원 미만 버림. 거래소·증권사 몫이며 DIBS 수입이 아니다 (발행·유통 분리)
 5. 자기 주문끼리는 체결하지 않음 (자전거래 방지)
 6. 매수는 투자성향 확인 후 가능 (v3.0)
 """
 import math
 from datetime import date, datetime, time, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core import clock
@@ -36,13 +37,16 @@ def in_maintenance(at: datetime) -> bool:
     return _hm(settings.maintenance_start) <= at.time() < _hm(settings.maintenance_end)
 
 
+PRICE_TICK = 10  # 호가 단위 10원 (v2.2: 1조각 공모가 1,000원 기준)
+
+
 def price_band(reference_price: int) -> tuple[int, int]:
     bps = settings.price_limit_bps
     return (math.ceil(reference_price * (10000 - bps) / 10000), math.floor(reference_price * (10000 + bps) / 10000))
 
 
-def buy_fee_bps(units: int) -> int:
-    return settings.buy_fee_bulk_bps if units >= settings.buy_fee_bulk_min_units else settings.buy_fee_bps
+def trade_fee(gross: int, fee_ppm: int | None = None) -> int:
+    return gross * (settings.trade_fee_ppm if fee_ppm is None else fee_ppm) // 1_000_000
 
 
 class InternalMockExchange(MarketGateway):
@@ -62,21 +66,30 @@ class InternalMockExchange(MarketGateway):
             raise Forbidden("KYC_REQUIRED", "본인인증 후 거래할 수 있어요")
         if side == OrderSide.BUY and not user.risk_checked_at:
             raise Forbidden("RISK_PROFILE_REQUIRED", "투자성향 확인 후 매수할 수 있어요")
+        if side == OrderSide.BUY and user.birth_date and not user.is_adult(now.date()):
+            raise Forbidden("UNDERAGE", f"만 {settings.adult_age}세 이상부터 투자할 수 있어요")
         if db.get(Work, f.work_id).creator_id == user.id:
-            raise Forbidden("SELF_TRADE_FORBIDDEN", "창작자는 자기 작품 조각을 거래할 수 없어요")
+            # 창작자는 자기 작품을 살 수 없고, 받은 창작자 토큰은 보호예수가 끝난 뒤 팔 수만 있다 (기획서 1-3·2-3)
+            if side == OrderSide.BUY:
+                raise Forbidden("SELF_TRADE_FORBIDDEN", "창작자는 자기 작품 조각을 살 수 없어요")
+            h = self._holding(user.id, f)
+            if h is not None and h.locked_until and now < h.locked_until:
+                raise Forbidden("CREATOR_LOCKUP", f"창작자 토큰은 {h.locked_until:%Y-%m-%d}부터 팔 수 있어요")
         if units < 1 or price < 1:
             raise DomainError("INVALID_ORDER", "가격과 수량은 1 이상이어야 해요")
         lo, hi = price_band(f.reference_price)
         if not lo <= price <= hi:
             raise DomainError("PRICE_OUT_OF_BAND", f"주문 가능 가격은 {lo:,}~{hi:,}원이에요")
+        if price % PRICE_TICK:
+            raise DomainError("PRICE_TICK", f"가격은 {PRICE_TICK:,}원 단위로 주문해요")
 
         order = Order(user_id=user.id, funding_id=f.id, mode=f.mode, side=side, price=price, units=units,
-                      remaining_units=units, trade_date=now.date(),
-                      fee_bps=buy_fee_bps(units) if side == OrderSide.BUY else settings.sell_fee_bps)
+                      remaining_units=units, trade_date=now.date(), fee_ppm=settings.trade_fee_ppm)
         if side == OrderSide.BUY:
             gross = price * units
             check_investment_limit(db, user, f.mode, f.id, gross)
-            lock = gross + gross * order.fee_bps // 10000
+            self._check_holding_cap(user, f, units)
+            lock = gross + trade_fee(gross, order.fee_ppm)
             order.locked_amount = lock
             db.add(order)
             db.flush()
@@ -91,6 +104,40 @@ class InternalMockExchange(MarketGateway):
             db.flush()
 
         self._match(order, f)
+        return order
+
+    def _check_holding_cap(self, user: User, f: Funding, units: int) -> None:
+        """종목별 1인 보유 한도: 발행량의 max_holding_bps (보유 + 미체결 매수 + 이번 주문)."""
+        issued = self.db.scalar(select(func.coalesce(func.sum(Holding.units), 0)).where(
+            Holding.funding_id == f.id, Holding.mode == f.mode)) or 0
+        cap = issued * settings.max_holding_bps // 10000
+        h = self._holding(user.id, f)
+        pending = self.db.scalar(select(func.coalesce(func.sum(Order.remaining_units), 0)).where(
+            Order.funding_id == f.id, Order.mode == f.mode, Order.user_id == user.id, Order.side == OrderSide.BUY,
+            Order.status.in_(OPEN_STATUSES))) or 0
+        if (h.units if h else 0) + pending + units > cap:
+            raise DomainError("HOLDING_LIMIT_EXCEEDED",
+                              f"한 종목은 발행량의 {settings.max_holding_bps // 100}%({cap:,}조각)까지 가질 수 있어요")
+
+    def best_price(self, f: Funding, side: OrderSide, user_id: int | None = None) -> int | None:
+        """시장가 주문이 체결될 최우선 호가: 매수는 가장 싼 매도, 매도는 가장 비싼 매수.
+        자기 주문과는 체결하지 않으므로(자전거래 방지) user_id 를 주면 내 주문은 빼고 찾는다."""
+        opposite = OrderSide.SELL if side == OrderSide.BUY else OrderSide.BUY
+        agg = func.min(Order.price) if side == OrderSide.BUY else func.max(Order.price)
+        q = select(agg).where(Order.funding_id == f.id, Order.mode == f.mode,
+                              Order.side == opposite, Order.status.in_(OPEN_STATUSES))
+        if user_id is not None:
+            q = q.where(Order.user_id != user_id)
+        return self.db.scalar(q)
+
+    def place_market_order(self, user: User, funding: Funding, side: OrderSide, units: int) -> Order:
+        """시장가: 최우선 호가 한 단계에서 체결하고, 남은 수량은 바로 취소한다 (IOC)."""
+        price = self.best_price(funding, side, user.id)
+        if price is None:
+            raise Conflict("NO_COUNTER_ORDER", "지금 체결할 상대 주문이 없어요. 지정가로 주문해 주세요")
+        order = self.place_order(user, funding, side, price, units)
+        if order.remaining_units > 0 and order.status in OPEN_STATUSES:
+            self._release(order, OrderStatus.CANCELLED)
         return order
 
     def _match(self, order: Order, f: Funding) -> None:
@@ -111,20 +158,18 @@ class InternalMockExchange(MarketGateway):
     def _fill(self, f: Funding, buy: Order, sell: Order, q: int, price: int) -> None:
         db = self.db
         gross = price * q
-        buy_fee, sell_fee = gross * buy.fee_bps // 10000, gross * sell.fee_bps // 10000
+        buy_fee, sell_fee = trade_fee(gross, buy.fee_ppm), trade_fee(gross, sell.fee_ppm)
         b_acc = ledger.user_accounts(db, buy.user_id, f.mode)
         s_acc = ledger.user_accounts(db, sell.user_id, f.mode)
 
         buy.remaining_units -= q
         sell.remaining_units -= q
         buy.locked_amount -= gross + buy_fee
-        fee_total = buy_fee + sell_fee
-        reserve = fee_total * settings.fee_reserve_bps // 10000  # 종목 배당 재원 적립
         legs = [
             Leg(b_acc.locked, -(gross + buy_fee)),
             Leg(s_acc.deposit, gross - sell_fee),
-            Leg(ledger.sys(db, AccountKind.SYS_PLATFORM_REVENUE, f.mode), fee_total - reserve),
-            Leg(ledger.sys(db, AccountKind.SYS_FEE_RESERVE, f.mode), reserve),
+            Leg(ledger.sys(db, AccountKind.SYS_PLATFORM_REVENUE if settings.trade_fee_to_platform
+                           else AccountKind.SYS_BROKER_FEE, f.mode), buy_fee + sell_fee),  # 기본: 거래소·증권사 몫
         ]
         if buy.remaining_units == 0 and buy.locked_amount > 0:  # 수수료 절사 차액 반환
             legs += [Leg(b_acc.locked, -buy.locked_amount), Leg(b_acc.deposit, buy.locked_amount)]
@@ -145,7 +190,7 @@ class InternalMockExchange(MarketGateway):
             o.status = OrderStatus.FILLED if o.remaining_units == 0 else OrderStatus.PARTIAL
         db.add(Trade(funding_id=f.id, mode=f.mode, price=price, units=q, buy_order_id=buy.id, sell_order_id=sell.id,
                      buyer_id=buy.user_id, seller_id=sell.user_id, buy_fee=buy_fee, sell_fee=sell_fee,
-                     fee_reserve=reserve, journal_id=j.id))
+                     journal_id=j.id))
         f.last_price = price
         db.flush()
 
@@ -169,10 +214,12 @@ class InternalMockExchange(MarketGateway):
         lo, hi = price_band(f.reference_price) if f.reference_price else (None, None)
         if lo is not None and not lo <= price <= hi:
             reasons.append("PRICE_OUT_OF_BAND")
+        if price % PRICE_TICK:
+            reasons.append("PRICE_TICK")
 
         gross = price * units
-        fee_bps = buy_fee_bps(units) if side == OrderSide.BUY else settings.sell_fee_bps
-        fee = gross * fee_bps // 10000
+        fee_ppm = settings.trade_fee_ppm
+        fee = trade_fee(gross, fee_ppm)
         acc = ledger.user_accounts(db, user.id, f.mode)
         deposit = ledger.balance(db, acc.deposit)
         h = self._holding(user.id, f)
@@ -188,7 +235,7 @@ class InternalMockExchange(MarketGateway):
         elif units > avail_units:
             reasons.append("INSUFFICIENT_UNITS")
         return {
-            "mode": f.mode, "side": side, "price": price, "units": units, "gross": gross, "fee_bps": fee_bps,
+            "mode": f.mode, "side": side, "price": price, "units": units, "gross": gross, "fee_ppm": fee_ppm,
             "fee": fee, "total": gross + fee if side == OrderSide.BUY else gross - fee,
             "price_band": {"min": lo, "max": hi}, "available_deposit": deposit, "available_units": avail_units,
             "annual_remaining": lim["annual_remaining"], "security_remaining": lim["security_remaining"],

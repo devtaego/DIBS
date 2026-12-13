@@ -104,7 +104,7 @@
           "auth"
         ],
         "summary": "모의 본인인증 완료 처리",
-        "description": "주민등록번호 등 식별정보는 저장하지 않고, 실서비스에서는 본인확인기관 결과(CI)만 받는다.",
+        "description": "주민등록번호 등 식별정보는 저장하지 않고, 실서비스에서는 본인확인기관 결과(CI·생년월일)만 받는다.",
         "operationId": "mock_kyc_auth_kyc_mock_post",
         "parameters": [
           {
@@ -124,6 +124,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/MockKycIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -184,6 +201,694 @@
               }
             },
             "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/social/providers": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "간편 로그인 목록 (설정 여부)",
+        "operationId": "providers_auth_social_providers_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/social/{provider}/start": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "간편 로그인 시작 (동의 화면 주소)",
+        "operationId": "social_start_auth_social__provider__start_get",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Provider"
+            }
+          },
+          {
+            "name": "redirect_uri",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "로그인 뒤 돌아갈 앱 주소 (예: dibs://auth)",
+              "title": "Redirect Uri"
+            },
+            "description": "로그인 뒤 돌아갈 앱 주소 (예: dibs://auth)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SocialStartOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/social/{provider}/callback": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "간편 로그인 콜백 (제공자 → 서버 → 앱으로 돌려보냄)",
+        "operationId": "social_callback_auth_social__provider__callback_get",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Provider"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "State"
+            }
+          },
+          {
+            "name": "code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Code"
+            }
+          },
+          {
+            "name": "error",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Error"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/social/{provider}/token": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "간편 로그인 (네이티브 SDK 액세스 토큰)",
+        "operationId": "social_token_auth_social__provider__token_post",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Provider"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SocialTokenIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/social/{provider}/mock": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "[모의] 간편 로그인 동의 화면 (키가 없을 때)",
+        "operationId": "social_mock_auth_social__provider__mock_get",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Provider"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "State"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/phone/request": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "휴대폰 인증번호 받기",
+        "operationId": "phone_request_auth_phone_request_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhoneIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OtpOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/phone/verify": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "휴대폰 인증번호 확인 → 로그인 (처음이면 가입)",
+        "operationId": "phone_verify_auth_phone_verify_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhoneVerifyIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -1090,14 +1795,7 @@
             "description": "Bad Request"
           },
           "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
+            "description": "LOGIN_REQUIRED: 게스트는 1화까지"
           },
           "403": {
             "content": {
@@ -1150,7 +1848,7 @@
         "tags": [
           "works"
         ],
-        "summary": "유료 회차 구매 (코인)",
+        "summary": "유료 회차 구매 (씨앗)",
         "operationId": "unlock_episode_episodes__episode_id__unlock_post",
         "parameters": [
           {
@@ -3474,7 +4172,7 @@
         "tags": [
           "wallet"
         ],
-        "summary": "지갑 잔액 (코인 / 예치금)",
+        "summary": "지갑 잔액 (씨앗 / 예치금)",
         "operationId": "get_wallet_wallet_get",
         "parameters": [
           {
@@ -3573,7 +4271,7 @@
         "tags": [
           "wallet"
         ],
-        "summary": "코인 충전 (PG 모의)",
+        "summary": "씨앗 충전 (PG 모의)",
         "operationId": "charge_coin_wallet_coin_charge_post",
         "parameters": [
           {
@@ -3610,6 +4308,401 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/WalletOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/wallet/coin/packages": {
+      "get": {
+        "tags": [
+          "wallet"
+        ],
+        "summary": "씨앗 묶음 목록 (10 · 30 · 55개)",
+        "operationId": "coin_packages_wallet_coin_packages_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CoinPackageOut"
+                  },
+                  "type": "array",
+                  "title": "Response Coin Packages Wallet Coin Packages Get"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/wallet/coin/packages/buy": {
+      "post": {
+        "tags": [
+          "wallet"
+        ],
+        "summary": "씨앗 묶음 구매 (IAP·PG 모의)",
+        "operationId": "buy_package_wallet_coin_packages_buy_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BuyPackageIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuyPackageOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/wallet/coin/lots": {
+      "get": {
+        "tags": [
+          "wallet"
+        ],
+        "summary": "씨앗 충전 내역 (출처·남은 양·유효기간)",
+        "operationId": "coin_lots_wallet_coin_lots_get",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CoinLotOut"
+                  },
+                  "title": "Response Coin Lots Wallet Coin Lots Get"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/wallet/coin/lots/{lot_id}/refund": {
+      "post": {
+        "tags": [
+          "wallet"
+        ],
+        "summary": "PG 충전분 환불 (7일 안 미사용은 결제 취소, 그 밖에는 남은 씨앗 1,000원 이상 계좌 환불)",
+        "operationId": "refund_lot_wallet_coin_lots__lot_id__refund_post",
+        "parameters": [
+          {
+            "name": "lot_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Lot Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoinLotOut"
                 }
               }
             }
@@ -3791,7 +4884,7 @@
         "tags": [
           "wallet"
         ],
-        "summary": "예치금 → 코인 전환 (실거래 모드만)",
+        "summary": "예치금 → 씨앗 전환 (실거래 모드만)",
         "operationId": "deposit_to_coin_wallet_deposit_to_coin_post",
         "parameters": [
           {
@@ -4253,6 +5346,24 @@
               "default": "OPEN",
               "title": "Status"
             }
+          },
+          {
+            "name": "offering_round",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "공모 회차 (예: 2027-03)",
+              "title": "Offering Round"
+            },
+            "description": "공모 회차 (예: 2027-03)"
           },
           {
             "name": "limit",
@@ -4904,6 +6015,491 @@
         }
       }
     },
+    "/works/{work_id}/funding-gate": {
+      "get": {
+        "tags": [
+          "fundings"
+        ],
+        "summary": "펀딩 개설 조건·목표 금액 상한 (파일럿 4주 열람자 × 가정 결제율 15%)",
+        "operationId": "funding_gate_works__work_id__funding_gate_get",
+        "parameters": [
+          {
+            "name": "work_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Work Id"
+            }
+          },
+          {
+            "name": "target_amount",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "default": 10000000,
+              "title": "Target Amount"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FundingGateOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/fundings/{funding_id}/indicators": {
+      "get": {
+        "tags": [
+          "fundings"
+        ],
+        "summary": "투자 지표 카드 (찜 속도·연독률·유료 팬·시나리오별 배수와 회수 기간)",
+        "operationId": "funding_indicators_fundings__funding_id__indicators_get",
+        "parameters": [
+          {
+            "name": "funding_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Funding Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FundingIndicatorsOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/fundings/{funding_id}/disclosure": {
+      "get": {
+        "tags": [
+          "fundings"
+        ],
+        "summary": "공시: 투자금 쓰임·매출 배분·상품 기간·분기별 정산 대사와 원장 해시",
+        "operationId": "funding_disclosure_fundings__funding_id__disclosure_get",
+        "parameters": [
+          {
+            "name": "funding_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Funding Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DisclosureOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/fundings/{funding_id}/buyback-quote": {
+      "get": {
+        "tags": [
+          "fundings"
+        ],
+        "summary": "종료 규칙 상태와 작가 매입가 (상장 후)",
+        "operationId": "buyback_quote_fundings__funding_id__buyback_quote_get",
+        "parameters": [
+          {
+            "name": "funding_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Funding Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TerminationOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/fundings/{funding_id}/buyback": {
+      "post": {
+        "tags": [
+          "fundings"
+        ],
+        "summary": "작가 매입 옵션 실행 (작가 본인, 전량 매입 후 권리 종료)",
+        "operationId": "buyback_fundings__funding_id__buyback_post",
+        "parameters": [
+          {
+            "name": "funding_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Funding Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/fundings/{funding_id}/subscriptions/me": {
       "get": {
         "tags": [
@@ -5168,6 +6764,96 @@
                 "schema": {
                   "$ref": "#/components/schemas/SubscriptionOut"
                 }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/fundings/{funding_id}/serial": {
+      "get": {
+        "tags": [
+          "fundings"
+        ],
+        "summary": "연재 약정·진행 (약정 회차·기한·휴재·지연 상태, 작가 몫 유보금·반환 청구, 특별 분배 내역)",
+        "operationId": "funding_serial_fundings__funding_id__serial_get",
+        "parameters": [
+          {
+            "name": "funding_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Funding Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
               }
             }
           },
@@ -5995,7 +7681,7 @@
         "tags": [
           "market"
         ],
-        "summary": "지정가 주문 (같은 가격끼리만 체결)",
+        "summary": "주문 (지정가 또는 시장가)",
         "operationId": "place_market_orders_post",
         "parameters": [
           {
@@ -7498,6 +9184,402 @@
         }
       }
     },
+    "/me/attendance": {
+      "get": {
+        "tags": [
+          "me"
+        ],
+        "summary": "출석 현황 (최근 7일, 연속 출석)",
+        "operationId": "get_attendance_me_attendance_get",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "me"
+        ],
+        "summary": "오늘 출석 → 디비 발자국 10P (7일째 +100P, 1P = 1원어치 보너스 씨앗)",
+        "operationId": "post_attendance_me_attendance_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/partner-points": {
+      "get": {
+        "tags": [
+          "me"
+        ],
+        "summary": "제휴 증권사(키움 모의) 포인트 잔액",
+        "operationId": "get_partner_points_me_partner_points_get",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/partner-points/convert": {
+      "post": {
+        "tags": [
+          "me"
+        ],
+        "summary": "키움 포인트 → 씨앗 (한 방향만)",
+        "operationId": "convert_partner_points_me_partner_points_convert_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PointsIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/studio/works": {
       "get": {
         "tags": [
@@ -8719,12 +10801,138 @@
         }
       }
     },
+    "/admin/works/{work_id}/pre-issuance-settlement": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "발행 전 유료 미리보기 정산 (작가 70 / DIBS 30)",
+        "operationId": "pre_issuance_settlement_admin_works__work_id__pre_issuance_settlement_get",
+        "parameters": [
+          {
+            "name": "work_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Work Id"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "title": "Since"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "title": "Until"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/episodes/{episode_id}/pricing": {
       "patch": {
         "tags": [
           "admin"
         ],
-        "summary": "회차 유료 지정 (상장 작품만)",
+        "summary": "유료 미리보기 지정 (4화부터, 기본 300원, 공개 21일 후 무료)",
         "operationId": "pricing_admin_episodes__episode_id__pricing_patch",
         "parameters": [
           {
@@ -10105,7 +12313,7 @@
         "tags": [
           "admin"
         ],
-        "summary": "연재 중단 확정 (남은 작가 지급분을 주주에게 분배, 거래 정지)",
+        "summary": "연재 중단 확정 (불가피한 사유 / 작가 귀책: 남은 지급분·유보금 보유자 분배, 반환 청구, 거래 정지)",
         "operationId": "discontinue_admin_fundings__funding_id__discontinue_post",
         "parameters": [
           {
@@ -10139,7 +12347,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ReasonIn"
+                "$ref": "#/components/schemas/DiscontinueIn"
               }
             }
           }
@@ -10218,13 +12426,854 @@
         }
       }
     },
-    "/admin/fundings/{funding_id}/mature": {
+    "/admin/fundings/{funding_id}/complete": {
       "post": {
         "tags": [
           "admin"
         ],
-        "summary": "만기 처리 (상장폐지, 원금 상환 없음)",
-        "operationId": "mature_admin_fundings__funding_id__mature_post",
+        "summary": "시즌 완결 확정 (약정 회차 전이면 조기 완결: 남은 작가 지급분 비율 감액, 나머지 보유자 분배)",
+        "operationId": "complete_admin_fundings__funding_id__complete_post",
+        "parameters": [
+          {
+            "name": "funding_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Funding Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/fundings/{funding_id}/hiatus": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "휴재 공지 기록 (시즌 누적 8주까지 연재 기한에서 뺌)",
+        "operationId": "hiatus_admin_fundings__funding_id__hiatus_post",
+        "parameters": [
+          {
+            "name": "funding_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Funding Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HiatusIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/fundings/{funding_id}/serial-check": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "연재 지연 판정 (한 달치 경고, 석 달치 귀책 중단)",
+        "operationId": "serial_check_admin_fundings__funding_id__serial_check_post",
+        "parameters": [
+          {
+            "name": "funding_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Funding Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/fundings/{funding_id}/clawback": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "귀책 중단 반환금 수납 → 보유자 분배",
+        "operationId": "clawback_admin_fundings__funding_id__clawback_post",
+        "parameters": [
+          {
+            "name": "funding_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Funding Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClawbackIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/jobs/deadline-reminders": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "매일: 청약 마감 임박 알림 (청약자·찜한 회원)",
+        "operationId": "deadline_reminders_admin_jobs_deadline_reminders_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/jobs/expire-coins": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "매일: 유효기간이 지난 씨앗 만료 (보너스 90일 · 유료 5년)",
+        "operationId": "expire_coins_admin_jobs_expire_coins_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/coin/lots/{lot_id}/iap-refund": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "인앱 환불 반영 (스토어 환불 알림 대체). 묶음 회수, 모자라면 다음 충전 때 상계",
+        "operationId": "iap_refund_admin_coin_lots__lot_id__iap_refund_post",
+        "parameters": [
+          {
+            "name": "lot_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Lot Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/jobs/serial-check": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "매일: 상장 작품 연재 지연 판정",
+        "operationId": "serial_check_all_admin_jobs_serial_check_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/fundings/{funding_id}/terminate": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "권리 종료 (완결 후 12개월 또는 저매출 2분기 연속, 원금 상환 없음)",
+        "operationId": "terminate_admin_fundings__funding_id__terminate_post",
         "parameters": [
           {
             "name": "funding_id",
@@ -10241,11 +13290,11 @@
             "required": false,
             "schema": {
               "type": "boolean",
-              "description": "만기일 전 처리 (시연용)",
+              "description": "조건 충족 전 처리 (시연용)",
               "default": false,
               "title": "Force"
             },
-            "description": "만기일 전 처리 (시연용)"
+            "description": "조건 충족 전 처리 (시연용)"
           },
           {
             "name": "authorization",
@@ -10681,7 +13730,7 @@
         "tags": [
           "admin"
         ],
-        "summary": "유료 회차 코인 매출 자동 집계",
+        "summary": "유료 회차 씨앗 매출 자동 집계",
         "operationId": "aggregate_admin_fundings__funding_id__revenues_aggregate_post",
         "parameters": [
           {
@@ -12159,6 +15208,1388 @@
         }
       }
     },
+    "/config/public": {
+      "get": {
+        "tags": [
+          "broker"
+        ],
+        "summary": "공개 설정 (청약 경로·제휴 증권사·모드)",
+        "operationId": "public_config_config_public_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/fundings/{funding_id}/broker-handoff": {
+      "post": {
+        "tags": [
+          "broker"
+        ],
+        "summary": "'키움에서 청약하기': 증권사 청약 화면 딥링크와 서명 토큰 발급",
+        "operationId": "handoff_fundings__funding_id__broker_handoff_post",
+        "parameters": [
+          {
+            "name": "funding_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Funding Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandoffOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/fundings/{funding_id}/broker-state": {
+      "get": {
+        "tags": [
+          "broker"
+        ],
+        "summary": "증권사 청약 현황(집계)·배정·보유자 명부·분배 완료 상태",
+        "operationId": "broker_state_fundings__funding_id__broker_state_get",
+        "parameters": [
+          {
+            "name": "funding_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Funding Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/broker/handoff/verify": {
+      "post": {
+        "tags": [
+          "broker"
+        ],
+        "summary": "[증권사 서버] 넘김 토큰 확인 → 공모 정보·회원 가명 id",
+        "operationId": "verify_broker_handoff_verify_post",
+        "parameters": [
+          {
+            "name": "x-broker-signature",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Broker-Signature"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/broker/fundings/{funding_id}/priority-list": {
+      "get": {
+        "tags": [
+          "broker"
+        ],
+        "summary": "[증권사 서버] 우선 배정 명단 (연결 식별자)",
+        "operationId": "priority_broker_fundings__funding_id__priority_list_get",
+        "parameters": [
+          {
+            "name": "funding_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Funding Id"
+            }
+          },
+          {
+            "name": "x-broker-signature",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Broker-Signature"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/broker/dividend-runs/{run_id}/instruction": {
+      "get": {
+        "tags": [
+          "broker"
+        ],
+        "summary": "[증권사 서버] 분배 지시서 (연결 식별자별 세전 금액)",
+        "operationId": "instruction_broker_dividend_runs__run_id__instruction_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "x-broker-signature",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Broker-Signature"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/broker/notices": {
+      "get": {
+        "tags": [
+          "broker"
+        ],
+        "summary": "[증권사 서버] DIBS 알림: 연재 지연·휴재·중단·완결·특별 분배",
+        "operationId": "notices_broker_notices_get",
+        "parameters": [
+          {
+            "name": "after_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 0,
+              "title": "After Id"
+            }
+          },
+          {
+            "name": "x-broker-signature",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Broker-Signature"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/broker/special-distributions/{special_id}/instruction": {
+      "get": {
+        "tags": [
+          "broker"
+        ],
+        "summary": "[증권사 서버] 특별 분배 지시서 (연재 중단·조기 완결·귀책 유보금·반환금)",
+        "operationId": "special_instruction_broker_special_distributions__special_id__instruction_get",
+        "parameters": [
+          {
+            "name": "special_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Special Id"
+            }
+          },
+          {
+            "name": "x-broker-signature",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Broker-Signature"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/broker/webhooks/{event_type}": {
+      "post": {
+        "tags": [
+          "broker"
+        ],
+        "summary": "[증권사 서버] 웹훅: account-linked · account-unlinked · subscription-summary · allocation-confirmed · holder-registry · payout-completed",
+        "operationId": "webhook_broker_webhooks__event_type__post",
+        "parameters": [
+          {
+            "name": "event_type",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Event Type"
+            }
+          },
+          {
+            "name": "x-broker-signature",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Broker-Signature"
+            }
+          },
+          {
+            "name": "x-event-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Event-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true,
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/dev/mock-kiwoom/subscribe": {
+      "post": {
+        "tags": [
+          "broker"
+        ],
+        "summary": "[모의 키움] 청약 화면에서 청약 (처음이면 계정 연결·쿠폰)",
+        "operationId": "mock_subscribe_dev_mock_kiwoom_subscribe_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MockSubscribeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/dev/mock-kiwoom/fundings/{funding_id}/close": {
+      "post": {
+        "tags": [
+          "broker"
+        ],
+        "summary": "[모의 키움] 마감·배정 확정 → 배정 결과 웹훅",
+        "operationId": "mock_close_dev_mock_kiwoom_fundings__funding_id__close_post",
+        "parameters": [
+          {
+            "name": "funding_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Funding Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/dev/mock-kiwoom/fundings/{funding_id}/registry": {
+      "post": {
+        "tags": [
+          "broker"
+        ],
+        "summary": "[모의 키움] 보유자 명부 웹훅",
+        "operationId": "mock_registry_dev_mock_kiwoom_fundings__funding_id__registry_post",
+        "parameters": [
+          {
+            "name": "funding_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Funding Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/dev/mock-kiwoom/dividend-runs/{run_id}/pay": {
+      "post": {
+        "tags": [
+          "broker"
+        ],
+        "summary": "[모의 키움] 분배 지시서대로 지급 → 완료 웹훅",
+        "operationId": "mock_pay_dev_mock_kiwoom_dividend_runs__run_id__pay_post",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/dev/mock-kiwoom/special-distributions/{special_id}/pay": {
+      "post": {
+        "tags": [
+          "broker"
+        ],
+        "summary": "[모의 키움] 특별 분배 지시서대로 지급 → 완료 웹훅",
+        "operationId": "mock_pay_special_dev_mock_kiwoom_special_distributions__special_id__pay_post",
+        "parameters": [
+          {
+            "name": "special_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Special Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "tags": [
@@ -12245,8 +16676,16 @@
           "SYS_ISSUANCE_COST",
           "SYS_PLATFORM_REVENUE",
           "SYS_ROYALTY_POOL",
+          "SYS_TRUST_RECEIVABLE",
+          "SYS_PARTNER_COUPON",
+          "SYS_PARTNER_POINT",
+          "SYS_PROMOTION",
+          "SYS_TRUST_RESERVE",
+          "SYS_COIN_EXPIRED",
+          "SYS_CREATOR_ESCROW",
+          "SYS_SPECIAL_PAYABLE",
           "SYS_TAX_WITHHOLDING",
-          "SYS_FEE_RESERVE"
+          "SYS_BROKER_FEE"
         ],
         "title": "AccountKind"
       },
@@ -12267,6 +16706,12 @@
           "allocated": {
             "type": "integer",
             "title": "Allocated"
+          },
+          "early_reader": {
+            "type": "boolean",
+            "title": "Early Reader",
+            "description": "모집 시작 전 찜한 초기 독자 (우선 균등 배정 대상)",
+            "default": false
           }
         },
         "type": "object",
@@ -12339,6 +16784,11 @@
           "buyers_per_episode": {
             "type": "integer",
             "title": "Buyers Per Episode"
+          },
+          "monthly_readers": {
+            "type": "integer",
+            "title": "Monthly Readers",
+            "description": "참고: 결제율 15%(플랫폼 평균, 상한값)로 환산한 월 열람자"
           }
         },
         "type": "object",
@@ -12347,7 +16797,8 @@
           "holder_dividend_per_year",
           "net_revenue_per_year",
           "paid_unlocks_per_month",
-          "buyers_per_episode"
+          "buyers_per_episode",
+          "monthly_readers"
         ],
         "title": "BreakevenLine"
       },
@@ -12396,7 +16847,7 @@
           "lines"
         ],
         "title": "BreakevenOut",
-        "description": "손익분기 독자 규모 공시 (청약 화면). 1년차 DIBS 안 유료 회차 매출만으로 계산한 보수적 수치."
+        "description": "손익분기 규모 공시 (청약 화면). 회수 전 투자자 몫(세후)으로 시즌 안·상품 기간 안에 원금을 돌려받는 데 필요한 규모."
       },
       "BrokerAccountIn": {
         "properties": {
@@ -12420,6 +16871,63 @@
           "account_no"
         ],
         "title": "BrokerAccountIn"
+      },
+      "BuyPackageIn": {
+        "properties": {
+          "package_id": {
+            "type": "string",
+            "title": "Package Id",
+            "examples": [
+              "seed30"
+            ]
+          },
+          "channel": {
+            "type": "string",
+            "pattern": "^(IAP|PG)$",
+            "title": "Channel",
+            "description": "IAP = 인앱결제 / PG = 카드·계좌 (모의)",
+            "default": "PG"
+          }
+        },
+        "type": "object",
+        "required": [
+          "package_id"
+        ],
+        "title": "BuyPackageIn"
+      },
+      "BuyPackageOut": {
+        "properties": {
+          "package": {
+            "$ref": "#/components/schemas/CoinPackageOut"
+          },
+          "channel": {
+            "type": "string",
+            "title": "Channel"
+          },
+          "paid_amount": {
+            "type": "integer",
+            "title": "Paid Amount"
+          },
+          "lots": {
+            "items": {
+              "$ref": "#/components/schemas/CoinLotOut"
+            },
+            "type": "array",
+            "title": "Lots"
+          },
+          "wallet": {
+            "$ref": "#/components/schemas/WalletOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "package",
+          "channel",
+          "paid_amount",
+          "lots",
+          "wallet"
+        ],
+        "title": "BuyPackageOut"
       },
       "CandleOut": {
         "properties": {
@@ -12467,6 +16975,20 @@
         ],
         "title": "CandleOut"
       },
+      "ClawbackIn": {
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Amount"
+          }
+        },
+        "type": "object",
+        "required": [
+          "amount"
+        ],
+        "title": "ClawbackIn"
+      },
       "CloseOut": {
         "properties": {
           "status": {
@@ -12496,6 +17018,132 @@
           "allocations"
         ],
         "title": "CloseOut"
+      },
+      "CoinLotOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source",
+            "description": "IAP | PG | CONVERTED | BONUS"
+          },
+          "amount": {
+            "type": "integer",
+            "title": "Amount"
+          },
+          "remaining": {
+            "type": "integer",
+            "title": "Remaining"
+          },
+          "paid_amount": {
+            "type": "integer",
+            "title": "Paid Amount"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "package_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Package Id"
+          },
+          "parent_lot_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Lot Id",
+            "description": "묶음 보너스면 함께 산 유료 묶음 id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "source",
+          "amount",
+          "remaining",
+          "paid_amount",
+          "expires_at",
+          "status",
+          "package_id",
+          "created_at"
+        ],
+        "title": "CoinLotOut"
+      },
+      "CoinPackageOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "seeds": {
+            "type": "integer",
+            "title": "Seeds"
+          },
+          "bonus_seeds": {
+            "type": "integer",
+            "title": "Bonus Seeds"
+          },
+          "total_seeds": {
+            "type": "integer",
+            "title": "Total Seeds"
+          },
+          "coin": {
+            "type": "integer",
+            "title": "Coin",
+            "description": "지급 씨앗(원 단위, 보너스 제외)"
+          },
+          "bonus_coin": {
+            "type": "integer",
+            "title": "Bonus Coin"
+          },
+          "price": {
+            "type": "integer",
+            "title": "Price",
+            "description": "PG·예치금 결제 금액"
+          },
+          "iap_price": {
+            "type": "integer",
+            "title": "Iap Price",
+            "description": "인앱결제 금액 (스토어 수수료 보전 10% 포함)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "seeds",
+          "bonus_seeds",
+          "total_seeds",
+          "coin",
+          "bonus_coin",
+          "price",
+          "iap_price"
+        ],
+        "title": "CoinPackageOut"
       },
       "CreatorOut": {
         "properties": {
@@ -12576,8 +17224,108 @@
         ],
         "title": "DevLoginIn"
       },
+      "DisclosureOut": {
+        "properties": {
+          "funding_id": {
+            "type": "integer",
+            "title": "Funding Id"
+          },
+          "cost_per_100": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Cost Per 100",
+            "description": "투자금 100원 중 작가·발행 실비·최소 유보금·DIBS 몫"
+          },
+          "creator_token": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Creator Token",
+            "description": "창작자 토큰 몫(bps)과 보호예수 개월"
+          },
+          "revenue_split": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Revenue Split",
+            "description": "순매출 배분 (회수 전·후)"
+          },
+          "term": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Term",
+            "description": "고정 운용 기간 여부(v2.2: 없음), 원금 상환 없음"
+          },
+          "per_user_cap_amount": {
+            "type": "integer",
+            "title": "Per User Cap Amount"
+          },
+          "buyback_enabled": {
+            "type": "boolean",
+            "title": "Buyback Enabled"
+          },
+          "settlement_basis": {
+            "type": "string",
+            "title": "Settlement Basis"
+          },
+          "verification": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Verification"
+          },
+          "reconciliation": {
+            "items": {
+              "$ref": "#/components/schemas/ReconciliationOut"
+            },
+            "type": "array",
+            "title": "Reconciliation"
+          }
+        },
+        "type": "object",
+        "required": [
+          "funding_id",
+          "cost_per_100",
+          "revenue_split",
+          "term",
+          "per_user_cap_amount",
+          "buyback_enabled",
+          "settlement_basis",
+          "verification",
+          "reconciliation"
+        ],
+        "title": "DisclosureOut",
+        "description": "공시 묶음 (v5.0): 투자금 쓰임, 매출 배분, 상품 기간, 1인 한도, 분기별 정산 대사와 원장 해시."
+      },
+      "DiscontinueIn": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "FAULT",
+              "NO_FAULT"
+            ],
+            "title": "Kind",
+            "description": "FAULT = 작가 귀책(유죄 판결·표절·권리 분쟁·계약 위반·연재 기한 초과), NO_FAULT = 불가피한 사유(건강·불가항력)",
+            "default": "NO_FAULT"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "title": "DiscontinueIn"
+      },
       "DiscontinueOut": {
         "properties": {
+          "kind": {
+            "type": "string",
+            "title": "Kind",
+            "default": "NO_FAULT"
+          },
           "cancelled_payout_amount": {
             "type": "integer",
             "title": "Cancelled Payout Amount"
@@ -12589,6 +17337,27 @@
           "holders": {
             "type": "integer",
             "title": "Holders"
+          },
+          "reserve_distributed": {
+            "type": "integer",
+            "title": "Reserve Distributed",
+            "description": "보유자에게 나눈 신탁 유보금 (모금액 5%)",
+            "default": 0
+          },
+          "escrow_forfeited": {
+            "type": "integer",
+            "title": "Escrow Forfeited",
+            "default": 0
+          },
+          "clawback_due": {
+            "type": "integer",
+            "title": "Clawback Due",
+            "default": 0
+          },
+          "clawback_outstanding": {
+            "type": "integer",
+            "title": "Clawback Outstanding",
+            "default": 0
           }
         },
         "type": "object",
@@ -12685,9 +17454,15 @@
             "type": "integer",
             "title": "Net Revenue"
           },
-          "holder_direct": {
-            "type": "integer",
-            "title": "Holder Direct"
+          "phase": {
+            "type": "string",
+            "title": "Phase",
+            "description": "BEFORE_RECOUP(투자자 45%) | AFTER_RECOUP(35%)"
+          },
+          "recouped_now": {
+            "type": "boolean",
+            "title": "Recouped Now",
+            "description": "이 분기로 원금 회수 달성 → 다음 분기부터 회수 후 비율"
           },
           "holder_pool": {
             "type": "integer",
@@ -12704,6 +17479,24 @@
           "residual": {
             "type": "integer",
             "title": "Residual"
+          },
+          "creator_escrow": {
+            "type": "integer",
+            "title": "Creator Escrow",
+            "description": "작가 몫 중 회수 전 유보분 (신탁, 회수·종료 때 작가에게)",
+            "default": 0
+          },
+          "escrow_released": {
+            "type": "integer",
+            "title": "Escrow Released",
+            "description": "회수 달성으로 이번 지급 때 작가에게 푼 유보금",
+            "default": 0
+          },
+          "clawback_applied": {
+            "type": "integer",
+            "title": "Clawback Applied",
+            "description": "귀책 중단 반환 청구로 투자자에게 돌린 작가 몫",
+            "default": 0
           },
           "total_units": {
             "type": "integer",
@@ -12725,7 +17518,8 @@
           "record_date",
           "pay_date",
           "net_revenue",
-          "holder_direct",
+          "phase",
+          "recouped_now",
           "holder_pool",
           "creator_amount",
           "platform_amount",
@@ -12764,11 +17558,37 @@
           },
           "is_paid": {
             "type": "boolean",
-            "title": "Is Paid"
+            "title": "Is Paid",
+            "description": "지금 결제가 필요한 회차인가 (유료 미리보기 기간 중)"
+          },
+          "paid_preview": {
+            "type": "boolean",
+            "title": "Paid Preview",
+            "description": "유료 미리보기로 지정된 회차"
           },
           "price_coin": {
             "type": "integer",
-            "title": "Price Coin"
+            "title": "Price Coin",
+            "description": "원 단위 가격"
+          },
+          "price_seeds": {
+            "type": "integer",
+            "title": "Price Seeds",
+            "description": "화면 표기용 씨앗 개수 (price_coin ÷ 100)",
+            "default": 0
+          },
+          "free_unlock_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Free Unlock At",
+            "description": "정식 공개 시각. 이때부터 무료"
           },
           "content_url": {
             "type": "string",
@@ -12782,7 +17602,9 @@
           "no",
           "title",
           "is_paid",
+          "paid_preview",
           "price_coin",
+          "free_unlock_at",
           "content_url"
         ],
         "title": "EpisodeContentOut"
@@ -12831,11 +17653,37 @@
           },
           "is_paid": {
             "type": "boolean",
-            "title": "Is Paid"
+            "title": "Is Paid",
+            "description": "지금 결제가 필요한 회차인가 (유료 미리보기 기간 중)"
+          },
+          "paid_preview": {
+            "type": "boolean",
+            "title": "Paid Preview",
+            "description": "유료 미리보기로 지정된 회차"
           },
           "price_coin": {
             "type": "integer",
-            "title": "Price Coin"
+            "title": "Price Coin",
+            "description": "원 단위 가격"
+          },
+          "price_seeds": {
+            "type": "integer",
+            "title": "Price Seeds",
+            "description": "화면 표기용 씨앗 개수 (price_coin ÷ 100)",
+            "default": 0
+          },
+          "free_unlock_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Free Unlock At",
+            "description": "정식 공개 시각. 이때부터 무료"
           },
           "unlocked": {
             "type": "boolean",
@@ -12849,7 +17697,9 @@
           "no",
           "title",
           "is_paid",
+          "paid_preview",
           "price_coin",
+          "free_unlock_at",
           "unlocked"
         ],
         "title": "EpisodeListItem"
@@ -12927,11 +17777,37 @@
           },
           "is_paid": {
             "type": "boolean",
-            "title": "Is Paid"
+            "title": "Is Paid",
+            "description": "지금 결제가 필요한 회차인가 (유료 미리보기 기간 중)"
+          },
+          "paid_preview": {
+            "type": "boolean",
+            "title": "Paid Preview",
+            "description": "유료 미리보기로 지정된 회차"
           },
           "price_coin": {
             "type": "integer",
-            "title": "Price Coin"
+            "title": "Price Coin",
+            "description": "원 단위 가격"
+          },
+          "price_seeds": {
+            "type": "integer",
+            "title": "Price Seeds",
+            "description": "화면 표기용 씨앗 개수 (price_coin ÷ 100)",
+            "default": 0
+          },
+          "free_unlock_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Free Unlock At",
+            "description": "정식 공개 시각. 이때부터 무료"
           }
         },
         "type": "object",
@@ -12941,7 +17817,9 @@
           "no",
           "title",
           "is_paid",
-          "price_coin"
+          "paid_preview",
+          "price_coin",
+          "free_unlock_at"
         ],
         "title": "EpisodeOut"
       },
@@ -12955,7 +17833,21 @@
             "type": "integer",
             "minimum": 0.0,
             "title": "Price Coin",
+            "description": "원 단위 (300 = 씨앗 3개)",
             "default": 0
+          },
+          "free_unlock_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Free Unlock At",
+            "description": "정식 공개(무료 전환) 시각. 비우면 공개 21일 뒤"
           }
         },
         "type": "object",
@@ -12979,6 +17871,19 @@
             "examples": [
               "예치금이 부족해요"
             ]
+          },
+          "data": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data",
+            "description": "화면에서 쓸 숫자 등 추가 정보 (예: PAYMENT_REQUIRED → price_coin, price_seeds)"
           }
         },
         "type": "object",
@@ -13287,14 +18192,14 @@
             "minimum": 1.0,
             "title": "Target Units",
             "examples": [
-              1000
+              10000
             ]
           },
           "unit_price": {
             "type": "integer",
             "minimum": 1000.0,
             "title": "Unit Price",
-            "default": 10000
+            "description": "1조각 가격 (v2.2 기본 1,000원 = 펀딩 1,000원 단위)"
           },
           "open_at": {
             "type": "string",
@@ -13310,6 +18215,12 @@
             "type": "string",
             "title": "Use Of Funds",
             "description": "자금 사용 계획"
+          },
+          "buyback_enabled": {
+            "type": "boolean",
+            "title": "Buyback Enabled",
+            "description": "작가 매입 옵션 (선택 사항)",
+            "default": false
           },
           "reward_tiers": {
             "items": {
@@ -13405,6 +18316,18 @@
             ],
             "title": "Listed At"
           },
+          "offering_round": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offering Round",
+            "description": "공모 회차 (같은 달 공모 작품의 신고·검토 공동 진행)"
+          },
           "work_title": {
             "type": "string",
             "title": "Work Title"
@@ -13434,6 +18357,29 @@
             ],
             "title": "Days Left",
             "description": "모집 중일 때 마감까지 남은 일수 (D-day)"
+          },
+          "creator_nickname": {
+            "type": "string",
+            "title": "Creator Nickname",
+            "description": "작가 이름 (펀딩 카드)",
+            "default": ""
+          },
+          "work_type": {
+            "type": "string",
+            "title": "Work Type",
+            "description": "WEBTOON | WEBNOVEL",
+            "default": "WEBTOON"
+          },
+          "genre": {
+            "type": "string",
+            "title": "Genre",
+            "default": ""
+          },
+          "pitch": {
+            "type": "string",
+            "title": "Pitch",
+            "description": "카드 한 줄 소개 (작품 소개 첫 문장)",
+            "default": ""
           }
         },
         "type": "object",
@@ -13532,6 +18478,18 @@
             ],
             "title": "Listed At"
           },
+          "offering_round": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offering Round",
+            "description": "공모 회차 (같은 달 공모 작품의 신고·검토 공동 진행)"
+          },
           "work_title": {
             "type": "string",
             "title": "Work Title"
@@ -13570,18 +18528,29 @@
             "title": "Lock At",
             "description": "이 시각부터 감액·취소 불가"
           },
-          "maturity_date": {
+          "per_user_cap_units": {
+            "type": "integer",
+            "title": "Per User Cap Units",
+            "description": "1인 청약 한도 (3,000만 원과 발행액 5% 중 작은 금액)"
+          },
+          "risk_grade": {
+            "type": "string",
+            "title": "Risk Grade",
+            "default": "매우 높은 위험"
+          },
+          "recoup": {
+            "$ref": "#/components/schemas/RecoupOut"
+          },
+          "termination": {
             "anyOf": [
               {
-                "type": "string",
-                "format": "date-time"
+                "$ref": "#/components/schemas/TerminationOut"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Maturity Date",
-            "description": "만기일 (상장 후 계산). 만기 시 상장폐지, 원금 상환 없음"
+            "description": "상장 후에만 (만기 없음, 종료 규칙)"
           }
         },
         "type": "object",
@@ -13604,9 +18573,205 @@
           "reward_tiers",
           "progress",
           "lock_at",
-          "maturity_date"
+          "per_user_cap_units",
+          "recoup",
+          "termination"
         ],
         "title": "FundingDetailOut"
+      },
+      "FundingGateOut": {
+        "properties": {
+          "work_id": {
+            "type": "integer",
+            "title": "Work Id"
+          },
+          "target_amount": {
+            "type": "integer",
+            "title": "Target Amount"
+          },
+          "pilot_readers_4w": {
+            "type": "integer",
+            "title": "Pilot Readers 4W",
+            "description": "참고: 최근 4주 파일럿 열람자"
+          },
+          "pilot_paying_fans_4w": {
+            "type": "integer",
+            "title": "Pilot Paying Fans 4W",
+            "description": "최근 4주 유료 미리보기 구매자 (상장 전에는 0)"
+          },
+          "expected_paying_fans": {
+            "type": "integer",
+            "title": "Expected Paying Fans",
+            "description": "월 유료 팬 추정 (상한·시나리오 기준)"
+          },
+          "fans_basis": {
+            "type": "string",
+            "title": "Fans Basis",
+            "description": "READERS_X_PAY_RATE = 파일럿 4주 열람자 × 가정 결제율 15% (상장 전 유료 미리보기 없음) | PAID_PILOT = 실제 유료 구매자"
+          },
+          "paying_fans_needed": {
+            "type": "integer",
+            "title": "Paying Fans Needed"
+          },
+          "gate_threshold": {
+            "type": "integer",
+            "title": "Gate Threshold",
+            "description": "필요 유료 팬의 100%"
+          },
+          "passes_gate": {
+            "type": "boolean",
+            "title": "Passes Gate"
+          },
+          "target_cap": {
+            "type": "integer",
+            "title": "Target Cap",
+            "description": "월 유료 팬 추정 × 1명당 상품 기간 투자자 몫(세후) × 70%"
+          },
+          "within_cap": {
+            "type": "boolean",
+            "title": "Within Cap"
+          },
+          "enforced": {
+            "type": "boolean",
+            "title": "Enforced"
+          }
+        },
+        "type": "object",
+        "required": [
+          "work_id",
+          "target_amount",
+          "pilot_readers_4w",
+          "pilot_paying_fans_4w",
+          "expected_paying_fans",
+          "fans_basis",
+          "paying_fans_needed",
+          "gate_threshold",
+          "passes_gate",
+          "target_cap",
+          "within_cap",
+          "enforced"
+        ],
+        "title": "FundingGateOut",
+        "description": "펀딩 개설 조건과 목표 금액 상한 (v2.2: 상장 전 유료 미리보기가 없어 열람자 × 결제율로 추정)."
+      },
+      "FundingIndicatorsOut": {
+        "properties": {
+          "funding_id": {
+            "type": "integer",
+            "title": "Funding Id"
+          },
+          "dibs_total": {
+            "type": "integer",
+            "title": "Dibs Total"
+          },
+          "dibs_7d": {
+            "type": "integer",
+            "title": "Dibs 7D",
+            "description": "최근 7일 찜 (찜 속도)"
+          },
+          "pilot_readers_4w": {
+            "type": "integer",
+            "title": "Pilot Readers 4W",
+            "description": "최근 4주 파일럿 열람자 (참고)"
+          },
+          "pilot_read_through": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pilot Read Through",
+            "description": "파일럿 연독률 (마지막 무료 회차 완독 ÷ 1화 완독)"
+          },
+          "pilot_paying_fans_4w": {
+            "type": "integer",
+            "title": "Pilot Paying Fans 4W",
+            "description": "최근 4주 유료 미리보기 구매자 (상장 전에는 0)"
+          },
+          "expected_paying_fans": {
+            "type": "integer",
+            "title": "Expected Paying Fans",
+            "description": "월 유료 팬 추정 (상한·시나리오 기준)"
+          },
+          "fans_basis": {
+            "type": "string",
+            "title": "Fans Basis",
+            "description": "READERS_X_PAY_RATE = 파일럿 4주 열람자 × 가정 결제율 15% (상장 전 유료 미리보기 없음) | PAID_PILOT = 실제 유료 구매자"
+          },
+          "paying_fans_needed": {
+            "type": "integer",
+            "title": "Paying Fans Needed",
+            "description": "이 목표 금액에 필요한 월 유료 팬"
+          },
+          "gate_threshold": {
+            "type": "integer",
+            "title": "Gate Threshold"
+          },
+          "passes_gate": {
+            "type": "boolean",
+            "title": "Passes Gate"
+          },
+          "target_cap": {
+            "type": "integer",
+            "title": "Target Cap"
+          },
+          "season_months": {
+            "type": "integer",
+            "title": "Season Months"
+          },
+          "tail_months": {
+            "type": "integer",
+            "title": "Tail Months"
+          },
+          "scenarios": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ScenarioOut"
+            },
+            "type": "object",
+            "title": "Scenarios",
+            "description": "downside 0.4 · conservative 0.7 · base 1.0 · optimistic 1.5"
+          },
+          "per_user_cap_amount": {
+            "type": "integer",
+            "title": "Per User Cap Amount",
+            "description": "1인 청약 한도 (3,000만 원과 발행액 5% 중 작은 금액)"
+          },
+          "per_user_max_loss_downside": {
+            "type": "integer",
+            "title": "Per User Max Loss Downside",
+            "description": "한도까지 청약했을 때 downside 시나리오 손실액"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "funding_id",
+          "dibs_total",
+          "dibs_7d",
+          "pilot_readers_4w",
+          "pilot_read_through",
+          "pilot_paying_fans_4w",
+          "expected_paying_fans",
+          "fans_basis",
+          "paying_fans_needed",
+          "gate_threshold",
+          "passes_gate",
+          "target_cap",
+          "season_months",
+          "tail_months",
+          "scenarios",
+          "per_user_cap_amount",
+          "per_user_max_loss_downside",
+          "note"
+        ],
+        "title": "FundingIndicatorsOut",
+        "description": "발행 전 투자 지표 카드 (청약 화면). 기간이 짧아 연 수익률 대신 배수와 회수 기간만 보여 준다."
       },
       "FundingOut": {
         "properties": {
@@ -13682,6 +18847,18 @@
               }
             ],
             "title": "Listed At"
+          },
+          "offering_round": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offering Round",
+            "description": "공모 회차 (같은 달 공모 작품의 신고·검토 공동 진행)"
           }
         },
         "type": "object",
@@ -13754,10 +18931,10 @@
             "examples": [
               {
                 "allocation_strategy": "PRO_RATA",
-                "max_units_per_user": 300,
+                "max_units_per_user": 500,
                 "security_type": "UNDECIDED",
-                "target_units": 1000,
-                "unit_price": 10000
+                "target_units": 10000,
+                "unit_price": 1000
               }
             ]
           },
@@ -13797,7 +18974,7 @@
           "ISSUE_FAILED",
           "LISTED",
           "SUSPENDED",
-          "MATURED"
+          "TERMINATED"
         ],
         "title": "FundingStatus"
       },
@@ -13818,17 +18995,53 @@
             "type": "integer",
             "title": "Platform Fee Bps"
           },
+          "reserve_bps": {
+            "type": "integer",
+            "title": "Reserve Bps",
+            "description": "최소 유보금 (기본 5%, 신탁 보관)",
+            "default": 0
+          },
+          "creator_token_bps": {
+            "type": "integer",
+            "title": "Creator Token Bps",
+            "description": "창작자 토큰 (발행량의 5%)",
+            "default": 0
+          },
+          "creator_lockup_months": {
+            "type": "integer",
+            "title": "Creator Lockup Months",
+            "description": "창작자 토큰 보호예수 (상장 후 12개월)",
+            "default": 0
+          },
           "royalty_platform_bps": {
             "type": "integer",
-            "title": "Royalty Platform Bps"
+            "title": "Royalty Platform Bps",
+            "description": "순매출 중 DIBS 몫 (기본 10%)"
           },
           "royalty_creator_bps": {
             "type": "integer",
-            "title": "Royalty Creator Bps"
+            "title": "Royalty Creator Bps",
+            "description": "순매출 중 작가 몫 (기본 60%)"
           },
           "royalty_holder_bps": {
             "type": "integer",
-            "title": "Royalty Holder Bps"
+            "title": "Royalty Holder Bps",
+            "description": "순매출 중 투자자 몫 (기본 30%)"
+          },
+          "royalty_platform_after_bps": {
+            "type": "integer",
+            "title": "Royalty Platform After Bps",
+            "description": "회수 후 DIBS 몫 (v2.3 기본: 회수 전과 같음)"
+          },
+          "royalty_creator_after_bps": {
+            "type": "integer",
+            "title": "Royalty Creator After Bps",
+            "description": "회수 후 작가 몫 (v2.3 기본: 회수 전과 같음)"
+          },
+          "royalty_holder_after_bps": {
+            "type": "integer",
+            "title": "Royalty Holder After Bps",
+            "description": "회수 후 투자자 몫 (v2.3 기본: 회수 전과 같음)"
           },
           "allocation_strategy": {
             "type": "string",
@@ -13837,15 +19050,8 @@
           "allocation_params": {
             "additionalProperties": true,
             "type": "object",
-            "title": "Allocation Params"
-          },
-          "operating_period_months": {
-            "type": "integer",
-            "title": "Operating Period Months"
-          },
-          "maturity_policy": {
-            "type": "string",
-            "title": "Maturity Policy"
+            "title": "Allocation Params",
+            "description": "equal_ratio_bps(균등 20%), early_reader_bps(v2.3 기본 0: 찜 우선권 없음)"
           },
           "exclusive_months": {
             "type": "integer",
@@ -13864,10 +19070,16 @@
             ],
             "title": "Exclusive Until"
           },
+          "buyback_enabled": {
+            "type": "boolean",
+            "title": "Buyback Enabled",
+            "description": "작가 매입 옵션 선택 여부",
+            "default": false
+          },
           "external_share_bps": {
             "type": "integer",
             "title": "External Share Bps",
-            "description": "외부 진출 후 작가 몫 외부 연재 수익 중 배당 재원 비율"
+            "description": "독점 종료 후 외부 플랫폼 연재 정산금 중 순매출에 넣는 비율 (v2.3 기본 10000 = 전액)"
           }
         },
         "type": "object",
@@ -13879,10 +19091,11 @@
           "royalty_platform_bps",
           "royalty_creator_bps",
           "royalty_holder_bps",
+          "royalty_platform_after_bps",
+          "royalty_creator_after_bps",
+          "royalty_holder_after_bps",
           "allocation_strategy",
           "allocation_params",
-          "operating_period_months",
-          "maturity_policy",
           "exclusive_months",
           "exclusive_until",
           "external_share_bps"
@@ -13901,6 +19114,69 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "HandoffOut": {
+        "properties": {
+          "channel": {
+            "type": "string",
+            "title": "Channel",
+            "description": "INTERNAL(앱 안 모의 청약) | BROKER(증권사 청약 화면)"
+          },
+          "broker": {
+            "type": "string",
+            "title": "Broker"
+          },
+          "deeplink": {
+            "type": "string",
+            "title": "Deeplink",
+            "description": "증권사 앱 청약 화면 딥링크"
+          },
+          "token": {
+            "type": "string",
+            "title": "Token",
+            "description": "서명된 넘김 토큰 (10분)"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          },
+          "linked": {
+            "type": "boolean",
+            "title": "Linked",
+            "description": "이미 증권사 계정이 연결돼 있는지"
+          }
+        },
+        "type": "object",
+        "required": [
+          "channel",
+          "broker",
+          "deeplink",
+          "token",
+          "expires_at",
+          "linked"
+        ],
+        "title": "HandoffOut"
+      },
+      "HiatusIn": {
+        "properties": {
+          "weeks": {
+            "type": "integer",
+            "maximum": 52.0,
+            "minimum": 1.0,
+            "title": "Weeks"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "weeks",
+          "reason"
+        ],
+        "title": "HiatusIn"
       },
       "HideIn": {
         "properties": {
@@ -14300,6 +19576,79 @@
         ],
         "title": "LimitsOut"
       },
+      "LoginOut": {
+        "properties": {
+          "access_token": {
+            "type": "string",
+            "title": "Access Token"
+          },
+          "token_type": {
+            "type": "string",
+            "title": "Token Type",
+            "default": "bearer"
+          },
+          "user_id": {
+            "type": "integer",
+            "title": "User Id"
+          },
+          "is_new": {
+            "type": "boolean",
+            "title": "Is New",
+            "description": "이번에 새로 가입했는지 (가입 완료 화면을 보여 줄지)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "access_token",
+          "user_id",
+          "is_new"
+        ],
+        "title": "LoginOut"
+      },
+      "MockKycIn": {
+        "properties": {
+          "birth_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Birth Date",
+            "description": "모의 본인인증 생년월일 (비우면 성인 1995-01-01)"
+          }
+        },
+        "type": "object",
+        "title": "MockKycIn"
+      },
+      "MockSubscribeIn": {
+        "properties": {
+          "token": {
+            "type": "string",
+            "title": "Token"
+          },
+          "units": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Units"
+          },
+          "new_account": {
+            "type": "boolean",
+            "title": "New Account",
+            "description": "키움 계좌를 이번에 처음 열었는지 (계좌 개설 쿠폰 대상)",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "token",
+          "units"
+        ],
+        "title": "MockSubscribeIn"
+      },
       "Mode": {
         "type": "string",
         "enum": [
@@ -14684,11 +20033,25 @@
           "side": {
             "$ref": "#/components/schemas/OrderSide"
           },
+          "order_type": {
+            "type": "string",
+            "pattern": "^(LIMIT|MARKET)$",
+            "title": "Order Type",
+            "description": "LIMIT = 지정가 / MARKET = 시장가 (최우선 호가에서 체결, 남은 수량은 취소)",
+            "default": "LIMIT"
+          },
           "price": {
-            "type": "integer",
-            "exclusiveMinimum": 0.0,
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Price",
-            "description": "지정가"
+            "description": "지정가 (시장가면 비움)"
           },
           "units": {
             "type": "integer",
@@ -14704,7 +20067,6 @@
         "required": [
           "funding_id",
           "side",
-          "price",
           "units",
           "agree_risk_notice"
         ],
@@ -14741,9 +20103,10 @@
           "status": {
             "$ref": "#/components/schemas/OrderStatus"
           },
-          "fee_bps": {
+          "fee_ppm": {
             "type": "integer",
-            "title": "Fee Bps"
+            "title": "Fee Ppm",
+            "description": "거래 수수료율 (100만분의 1, 0.015% = 150)"
           },
           "locked_amount": {
             "type": "integer",
@@ -14770,7 +20133,7 @@
           "units",
           "remaining_units",
           "status",
-          "fee_bps",
+          "fee_ppm",
           "locked_amount",
           "trade_date",
           "created_at"
@@ -14797,9 +20160,10 @@
             "type": "integer",
             "title": "Gross"
           },
-          "fee_bps": {
+          "fee_ppm": {
             "type": "integer",
-            "title": "Fee Bps"
+            "title": "Fee Ppm",
+            "description": "0.015% = 150 (거래소·증권사 몫)"
           },
           "fee": {
             "type": "integer",
@@ -14849,7 +20213,7 @@
           "price",
           "units",
           "gross",
-          "fee_bps",
+          "fee_ppm",
           "fee",
           "total",
           "price_band",
@@ -14881,6 +20245,32 @@
           "EXPIRED"
         ],
         "title": "OrderStatus"
+      },
+      "OtpOut": {
+        "properties": {
+          "expires_in": {
+            "type": "integer",
+            "title": "Expires In",
+            "description": "인증번호 유효 시간(초)"
+          },
+          "dev_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dev Code",
+            "description": "개발·시연 환경에서만: 문자 대신 화면에 보여 줄 인증번호"
+          }
+        },
+        "type": "object",
+        "required": [
+          "expires_in"
+        ],
+        "title": "OtpOut"
       },
       "PayoutIn": {
         "properties": {
@@ -14944,6 +20334,17 @@
             ],
             "title": "Milestone Note"
           },
+          "episodes_required": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Episodes Required"
+          },
           "status": {
             "$ref": "#/components/schemas/PayoutStatus"
           },
@@ -15005,6 +20406,63 @@
           "period"
         ],
         "title": "PeriodIn"
+      },
+      "PhoneIn": {
+        "properties": {
+          "phone": {
+            "type": "string",
+            "title": "Phone",
+            "examples": [
+              "010-1234-5678"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "phone"
+        ],
+        "title": "PhoneIn"
+      },
+      "PhoneVerifyIn": {
+        "properties": {
+          "phone": {
+            "type": "string",
+            "title": "Phone",
+            "examples": [
+              "010-1234-5678"
+            ]
+          },
+          "code": {
+            "type": "string",
+            "maxLength": 6,
+            "minLength": 6,
+            "title": "Code",
+            "examples": [
+              "123456"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "phone",
+          "code"
+        ],
+        "title": "PhoneVerifyIn"
+      },
+      "PointsIn": {
+        "properties": {
+          "points": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Points",
+            "description": "바꿀 포인트 (100P 단위, 100P = 씨앗 1개)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "points"
+        ],
+        "title": "PointsIn"
       },
       "PolicyOut": {
         "properties": {
@@ -15298,6 +20756,130 @@
         ],
         "title": "ReasonIn"
       },
+      "ReconciliationOut": {
+        "properties": {
+          "period": {
+            "type": "string",
+            "title": "Period"
+          },
+          "unlock_gross": {
+            "type": "integer",
+            "title": "Unlock Gross",
+            "description": "이 펀딩으로 표시된 유료 결제 합계 (결제 원천)"
+          },
+          "trust_inflow": {
+            "type": "integer",
+            "title": "Trust Inflow",
+            "description": "신탁 계좌에 실제로 들어간 금액 (원장)"
+          },
+          "recorded_gross": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recorded Gross",
+            "description": "배당 재원으로 기록된 유료 회차 매출 (집계 전이면 null)"
+          },
+          "leaked_unlocks": {
+            "type": "integer",
+            "title": "Leaked Unlocks",
+            "description": "상장 후인데 신탁 계좌를 거치지 않은 결제 건수 (0이어야 정상)"
+          },
+          "matched": {
+            "type": "boolean",
+            "title": "Matched"
+          },
+          "ledger_hash": {
+            "type": "string",
+            "title": "Ledger Hash",
+            "description": "해당 분기 신탁 결제 기록의 SHA-256 연쇄 해시 (공시용)"
+          },
+          "records": {
+            "type": "integer",
+            "title": "Records"
+          }
+        },
+        "type": "object",
+        "required": [
+          "period",
+          "unlock_gross",
+          "trust_inflow",
+          "recorded_gross",
+          "leaked_unlocks",
+          "matched",
+          "ledger_hash",
+          "records"
+        ],
+        "title": "ReconciliationOut"
+      },
+      "RecoupOut": {
+        "properties": {
+          "phase": {
+            "type": "string",
+            "title": "Phase",
+            "description": "BEFORE_RECOUP | AFTER_RECOUP"
+          },
+          "recouped_period": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recouped Period"
+          },
+          "cumulative_holder_gross": {
+            "type": "integer",
+            "title": "Cumulative Holder Gross",
+            "description": "누적 세전 분배금 (투자자 전체)"
+          },
+          "cumulative_holder_net": {
+            "type": "integer",
+            "title": "Cumulative Holder Net",
+            "description": "원천징수 후 누적 분배금 — 회수 판정 기준"
+          },
+          "issuance_amount": {
+            "type": "integer",
+            "title": "Issuance Amount"
+          },
+          "progress_pct": {
+            "type": "number",
+            "title": "Progress Pct"
+          },
+          "holder_bps_now": {
+            "type": "integer",
+            "title": "Holder Bps Now"
+          },
+          "holder_bps_before": {
+            "type": "integer",
+            "title": "Holder Bps Before"
+          },
+          "holder_bps_after": {
+            "type": "integer",
+            "title": "Holder Bps After"
+          }
+        },
+        "type": "object",
+        "required": [
+          "phase",
+          "recouped_period",
+          "cumulative_holder_gross",
+          "cumulative_holder_net",
+          "issuance_amount",
+          "progress_pct",
+          "holder_bps_now",
+          "holder_bps_before",
+          "holder_bps_after"
+        ],
+        "title": "RecoupOut",
+        "description": "회수 우선 배분 진행 상황."
+      },
       "ReplyIn": {
         "properties": {
           "body": {
@@ -15520,7 +21102,7 @@
           "AD",
           "GOODS",
           "EXTERNAL_SERIAL",
-          "FEE_RESERVE"
+          "SECONDARY_IP"
         ],
         "title": "RevenueSource"
       },
@@ -15800,6 +21382,46 @@
         ],
         "title": "RoyaltyLine"
       },
+      "ScenarioOut": {
+        "properties": {
+          "fan_ratio": {
+            "type": "number",
+            "title": "Fan Ratio",
+            "description": "파일럿 유료 팬 대비 실제 유료 팬 비율"
+          },
+          "multiple": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Multiple",
+            "description": "상품 기간 총회수 배수 (세후)"
+          },
+          "payback_months": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payback Months",
+            "description": "원금 회수 달 (세후, 없으면 기간 안에 회수 못 함)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fan_ratio",
+          "multiple",
+          "payback_months"
+        ],
+        "title": "ScenarioOut"
+      },
       "SecurityDetailOut": {
         "properties": {
           "funding_id": {
@@ -15931,7 +21553,75 @@
             "title": "Price To Dividend",
             "description": "현재가 ÷ 최근 4분기 주당 배당. 배당 없으면 null"
           },
-          "maturity_date": {
+          "last_dist_per_token": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Dist Per Token",
+            "description": "최근 확정 분기 토큰당 세전 배당 (지급 완료 분기만, 진행 중 분기 제외)"
+          },
+          "last_dist_period": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Dist Period",
+            "description": "그 분기 (예: 2027Q3)"
+          },
+          "annual_dist_yield": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Annual Dist Yield",
+            "description": "연 배당수익률 = 최근 확정 4분기 토큰당 배당 합 ÷ 현재가"
+          },
+          "recoup_phase": {
+            "type": "string",
+            "title": "Recoup Phase",
+            "description": "BEFORE_RECOUP | AFTER_RECOUP"
+          },
+          "recoup_progress_pct": {
+            "type": "number",
+            "title": "Recoup Progress Pct",
+            "description": "누적 세전 분배금 ÷ 발행액"
+          },
+          "royalty_holder_after_bps": {
+            "type": "integer",
+            "title": "Royalty Holder After Bps"
+          },
+          "buyback_enabled": {
+            "type": "boolean",
+            "title": "Buyback Enabled",
+            "description": "작가 매입 옵션 선택 여부",
+            "default": false
+          },
+          "buyback_price": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Buyback Price",
+            "description": "작가 매입가 (최근 4분기 보유자 분배금 × 3, 선택한 펀딩만)"
+          },
+          "terminate_due_at": {
             "anyOf": [
               {
                 "type": "string",
@@ -15941,7 +21631,8 @@
                 "type": "null"
               }
             ],
-            "title": "Maturity Date"
+            "title": "Terminate Due At",
+            "description": "완결 후 12개월 (완결 전이면 null)"
           },
           "my_units": {
             "anyOf": [
@@ -15988,7 +21679,11 @@
           "trades_7d",
           "dividend_4q_per_unit",
           "price_to_dividend",
-          "maturity_date"
+          "recoup_phase",
+          "recoup_progress_pct",
+          "royalty_holder_after_bps",
+          "buyback_price",
+          "terminate_due_at"
         ],
         "title": "SecurityDetailOut",
         "description": "종목 상세 상단 (현재가·등락·발행 정보·배당·내 보유)."
@@ -16301,10 +21996,10 @@
           },
           "duration_sec": {
             "type": "integer",
-            "maximum": 60.0,
+            "maximum": 180.0,
             "exclusiveMinimum": 0.0,
             "title": "Duration Sec",
-            "description": "1분 이하"
+            "description": "3분 이하 (하이라이트 1분 권장, 1화 모션웹툰 전편 허용)"
           }
         },
         "type": "object",
@@ -16347,6 +22042,44 @@
           "duration_sec"
         ],
         "title": "ShortOut"
+      },
+      "SocialStartOut": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "title": "Provider"
+          },
+          "authorize_url": {
+            "type": "string",
+            "title": "Authorize Url"
+          },
+          "mock": {
+            "type": "boolean",
+            "title": "Mock",
+            "description": "키가 없어 모의 동의 화면을 쓰는지"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "authorize_url",
+          "mock"
+        ],
+        "title": "SocialStartOut"
+      },
+      "SocialTokenIn": {
+        "properties": {
+          "access_token": {
+            "type": "string",
+            "title": "Access Token",
+            "description": "제공자 SDK가 준 액세스 토큰 (모의: 'mock:닉네임')"
+          }
+        },
+        "type": "object",
+        "required": [
+          "access_token"
+        ],
+        "title": "SocialTokenIn"
       },
       "StudioFundingOut": {
         "properties": {
@@ -16423,6 +22156,18 @@
             ],
             "title": "Listed At"
           },
+          "offering_round": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offering Round",
+            "description": "공모 회차 (같은 달 공모 작품의 신고·검토 공동 진행)"
+          },
           "work_title": {
             "type": "string",
             "title": "Work Title"
@@ -16452,6 +22197,29 @@
             ],
             "title": "Days Left",
             "description": "모집 중일 때 마감까지 남은 일수 (D-day)"
+          },
+          "creator_nickname": {
+            "type": "string",
+            "title": "Creator Nickname",
+            "description": "작가 이름 (펀딩 카드)",
+            "default": ""
+          },
+          "work_type": {
+            "type": "string",
+            "title": "Work Type",
+            "description": "WEBTOON | WEBNOVEL",
+            "default": "WEBTOON"
+          },
+          "genre": {
+            "type": "string",
+            "title": "Genre",
+            "default": ""
+          },
+          "pitch": {
+            "type": "string",
+            "title": "Pitch",
+            "description": "카드 한 줄 소개 (작품 소개 첫 문장)",
+            "default": ""
           },
           "review_note": {
             "anyOf": [
@@ -16530,10 +22298,10 @@
             "title": "Agree Risk Notice",
             "description": "투자 위험 고지 동의 (true 필수)"
           },
-          "agree_no_principal_return": {
+          "agree_termination_rule": {
             "type": "boolean",
-            "title": "Agree No Principal Return",
-            "description": "만기 시 원금 상환 없음·예금자 보호 대상 아님 동의 (true 필수, v3.0)",
+            "title": "Agree Termination Rule",
+            "description": "만기 없음·원금 상환 없음·종료 규칙·작가 매입 옵션 동의 (true 필수, v4.0)",
             "default": false
           }
         },
@@ -16689,6 +22457,101 @@
         ],
         "title": "SuspendIn"
       },
+      "TerminationOut": {
+        "properties": {
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "terminate_due_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Terminate Due At",
+            "description": "완결 후 12개월"
+          },
+          "low_revenue_threshold": {
+            "type": "integer",
+            "title": "Low Revenue Threshold",
+            "description": "분기 순매출이 이보다 작으면 저매출 분기 (발행액 0.5%)"
+          },
+          "low_revenue_streak": {
+            "type": "integer",
+            "title": "Low Revenue Streak"
+          },
+          "eligible": {
+            "type": "boolean",
+            "title": "Eligible"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "buyback_enabled": {
+            "type": "boolean",
+            "title": "Buyback Enabled",
+            "description": "작가 매입 옵션 선택 여부 (선택 사항)"
+          },
+          "buyback_price": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Buyback Price",
+            "description": "작가 매입가 = 최근 4분기 보유자 분배금 합계 × 3 (선택한 펀딩만)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "completed_at",
+          "terminate_due_at",
+          "low_revenue_threshold",
+          "low_revenue_streak",
+          "eligible",
+          "reason",
+          "buyback_enabled",
+          "buyback_price"
+        ],
+        "title": "TerminationOut"
+      },
+      "TokenIn": {
+        "properties": {
+          "token": {
+            "type": "string",
+            "title": "Token"
+          }
+        },
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "title": "TokenIn"
+      },
       "TokenOut": {
         "properties": {
           "access_token": {
@@ -16818,7 +22681,7 @@
               }
             ],
             "title": "Risk Level",
-            "description": "투자성향: STABLE | NEUTRAL | AGGRESSIVE. 없으면 청약·매수 불가"
+            "description": "투자성향 5단계: STABLE 안정형 | STABLE_SEEKING 안정추구형 | NEUTRAL 위험중립형 | ACTIVE 적극투자형 | AGGRESSIVE 공격투자형. 없으면 청약·매수 불가"
           },
           "risk_checked_at": {
             "anyOf": [
@@ -16854,6 +22717,36 @@
               }
             ],
             "title": "Broker Account Masked"
+          },
+          "level": {
+            "type": "string",
+            "title": "Level",
+            "description": "회원 단계: L1 가입 / L2 본인인증 / L3 투자 가능 (만 19세 + 투자성향 + 계좌 연결)",
+            "default": "L1"
+          },
+          "birth_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Birth Date"
+          },
+          "account_changed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Changed At"
           },
           "created_at": {
             "type": "string",
@@ -16927,7 +22820,13 @@
           "coin": {
             "type": "integer",
             "title": "Coin",
-            "description": "콘텐츠용 코인 (예치금으로 환전 불가)"
+            "description": "콘텐츠용 씨앗 잔액, 원 단위 (씨앗 1개 = 100원, 예치금으로 환전 불가)"
+          },
+          "seeds": {
+            "type": "integer",
+            "title": "Seeds",
+            "description": "화면 표기용 씨앗 개수 = coin ÷ 100 (씨앗 1개 = 100원)",
+            "default": 0
           },
           "deposit_available": {
             "type": "integer",
@@ -16937,6 +22836,12 @@
             "type": "integer",
             "title": "Deposit Locked",
             "description": "청약·주문·출금 대기로 묶인 예치금"
+          },
+          "coin_debt": {
+            "type": "integer",
+            "title": "Coin Debt",
+            "description": "인앱 환불로 생긴 씨앗 부족분(원). 다음 충전 때 먼저 상계",
+            "default": 0
           }
         },
         "type": "object",
@@ -17038,6 +22943,11 @@
           "status": {
             "$ref": "#/components/schemas/WorkStatus"
           },
+          "age_rating": {
+            "type": "string",
+            "title": "Age Rating",
+            "default": "ALL"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -17131,6 +23041,11 @@
           "status": {
             "$ref": "#/components/schemas/WorkStatus"
           },
+          "age_rating": {
+            "type": "string",
+            "title": "Age Rating",
+            "default": "ALL"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -17219,6 +23134,11 @@
           "status": {
             "$ref": "#/components/schemas/WorkStatus"
           },
+          "age_rating": {
+            "type": "string",
+            "title": "Age Rating",
+            "default": "ALL"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -17256,6 +23176,24 @@
                 "type": "null"
               }
             ]
+          },
+          "reader_change_1w": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reader Change 1W",
+            "description": "주간 독자 증가율 (펀딩 상세 '미리보기 반응 지표')"
+          },
+          "display_status": {
+            "type": "string",
+            "title": "Display Status",
+            "description": "기획서 3-1 작품 상태: PUBLISHED · FUNDING · FUNDING_FAILED · ISSUING · LISTED · HALTED · DELISTED (작품 상태와 펀딩 상태를 합쳐 계산)",
+            "default": "PUBLISHED"
           }
         },
         "type": "object",
@@ -17311,6 +23249,13 @@
             ],
             "title": "Cover Url"
           },
+          "age_rating": {
+            "type": "string",
+            "pattern": "^(ALL|15|19)$",
+            "title": "Age Rating",
+            "description": "연령 등급 (운영자가 심사 때 확정)",
+            "default": "ALL"
+          },
           "rights_declared": {
             "type": "boolean",
             "title": "Rights Declared",
@@ -17344,6 +23289,28 @@
             "type": "integer",
             "title": "Work Id"
           },
+          "readers_last_7d": {
+            "type": "integer",
+            "title": "Readers Last 7D",
+            "description": "최근 7일 회차 뷰어(VIEW_START) 순독자"
+          },
+          "readers_prev_7d": {
+            "type": "integer",
+            "title": "Readers Prev 7D",
+            "description": "그 직전 7일 순독자"
+          },
+          "reader_change_1w": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reader Change 1W",
+            "description": "주간 독자 증가율 = (최근 − 직전) ÷ 직전. 직전 0명이면 null"
+          },
           "detail_views": {
             "type": "integer",
             "title": "Detail Views"
@@ -17375,6 +23342,9 @@
         "type": "object",
         "required": [
           "work_id",
+          "readers_last_7d",
+          "readers_prev_7d",
+          "reader_change_1w",
           "detail_views",
           "unique_readers",
           "dibs",
@@ -17423,6 +23393,11 @@
           "status": {
             "$ref": "#/components/schemas/WorkStatus"
           },
+          "age_rating": {
+            "type": "string",
+            "title": "Age Rating",
+            "default": "ALL"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -17455,6 +23430,18 @@
               }
             ],
             "title": "Title"
+          },
+          "age_rating": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(ALL|15|19)$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age Rating"
           },
           "genre": {
             "anyOf": [
@@ -17537,7 +23524,7 @@
     },
     {
       "name": "wallet",
-      "description": "콘텐츠용 코인 / 투자용 예치금 (분리 관리)"
+      "description": "콘텐츠용 씨앗 / 투자용 예치금 (분리 관리)"
     },
     {
       "name": "fundings",
@@ -17554,6 +23541,10 @@
     {
       "name": "studio",
       "description": "크리에이터 스튜디오(웹): 내 작품·펀딩·리워드 배송·정산"
+    },
+    {
+      "name": "broker",
+      "description": "증권사 연계 (B안: 읽기는 DIBS, 청약·계좌·보유는 증권사). DIBS 제안 연동 규격 + dev 모의 키움 서버"
     },
     {
       "name": "admin",

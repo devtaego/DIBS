@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.db import get_db
 from app.core.errors import Conflict, DomainError, NotFound
 from app.core.security import creator_only, current_user, optional_user
@@ -19,6 +20,7 @@ from app.schemas.content import (
     WorkCardOut,
     WorkDetailOut,
     WorkIn,
+    ReaderTrendOut,
     WorkMetricsOut,
     WorkOut,
     WorkPatch,
@@ -93,6 +95,8 @@ def get_work(work_id: int, db: Session = Depends(get_db), user: User | None = De
     return WorkDetailOut(
         **WorkOut.model_validate(w).model_dump(), dib_count=svc.dib_count(db, w.id), is_dibbed=dibbed,
         episode_count=len(w.episodes), funding_id=f.id if f else None, funding_status=f.status if f else None,
+        display_status=svc.display_status(w, f),
+        reader_change_1w=svc.reader_change_1w(db, w.id)["reader_change_1w"],
     )
 
 
@@ -148,6 +152,9 @@ def create_episode(work_id: int, body: EpisodeIn, db: Session = Depends(get_db),
     e = Episode(work_id=w.id, **body.model_dump())  # 발행 전에는 항상 무료
     db.add(e)
     db.flush()
+    from app.services import serial
+
+    serial.on_episode_published(db, w)  # 상장 작품: 약정 회차 마일스톤 자동 지급, 약정 완료 시 시즌 완결
     return e
 
 
@@ -160,15 +167,20 @@ def _episode(db: Session, episode_id: int, user: User | None) -> Episode:
 
 
 @router.get("/episodes/{episode_id}", response_model=EpisodeContentOut, summary="회차 열람",
-            responses={402: {"description": "PAYMENT_REQUIRED: 유료 회차 미구매"}})
+            responses={402: {"description": "PAYMENT_REQUIRED: 유료 회차 미구매"},
+                       401: {"description": "LOGIN_REQUIRED: 게스트는 1화까지"}})
 def read_episode(episode_id: int, db: Session = Depends(get_db), user: User | None = Depends(optional_user)):
     e = _episode(db, episode_id, user)
+    if user is None and e.no > settings.guest_free_episodes:
+        raise DomainError("LOGIN_REQUIRED", "로그인하면 이어서 볼 수 있어요", 401)
     if not svc.can_read(db, e, user):
-        raise DomainError("PAYMENT_REQUIRED", f"이어서 보려면 {e.price_coin}코인이 필요해요", 402)
+        seeds = -(-e.price_coin // settings.seed_unit_won)  # 올림
+        raise DomainError("PAYMENT_REQUIRED", f"이어서 보려면 씨앗 {seeds}개가 필요해요", 402,
+                          data={"episode_id": e.id, "price_coin": e.price_coin, "price_seeds": seeds})
     return e
 
 
-@router.post("/episodes/{episode_id}/unlock", response_model=EpisodeContentOut, summary="유료 회차 구매 (코인)")
+@router.post("/episodes/{episode_id}/unlock", response_model=EpisodeContentOut, summary="유료 회차 구매 (씨앗)")
 def unlock_episode(episode_id: int, db: Session = Depends(get_db), user: User = Depends(current_user)):
     e = _episode(db, episode_id, user)
     svc.unlock_episode(db, user, e)
@@ -216,6 +228,12 @@ def dib(work_id: int, db: Session = Depends(get_db), user: User = Depends(curren
 def undib(work_id: int, db: Session = Depends(get_db), user: User = Depends(current_user)):
     svc.toggle_dib(db, user, svc.get_work(db, work_id, user), False)
     return OK()
+
+
+@router.get("/works/{work_id}/reader-trend", response_model=ReaderTrendOut,
+            summary="독자 추이 (오늘까지 최대 7일 하루 순독자 · 주간 증가율 · 무료 회차별 시작/완독 독자)")
+def reader_trend(work_id: int, db: Session = Depends(get_db), user: User | None = Depends(optional_user)):
+    return svc.reader_trend(db, svc.get_work(db, work_id, user))
 
 
 @router.get("/works/{work_id}/metrics", response_model=WorkMetricsOut, summary="작품 지표 (창작자·운영자)")

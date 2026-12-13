@@ -12,6 +12,7 @@ class ORM(BaseModel):
 class ErrorBody(BaseModel):
     code: str = Field(examples=["INSUFFICIENT_BALANCE"])
     message: str = Field(examples=["예치금이 부족해요"])
+    data: dict | None = Field(default=None, description="화면에서 쓸 숫자 등 추가 정보 (예: PAYMENT_REQUIRED → price_coin, price_seeds)")
 
 
 class ErrorResponse(BaseModel):
@@ -45,10 +46,13 @@ class UserOut(ORM):
     kyc_verified: bool
     bio: str
     avatar_url: str | None
-    risk_level: str | None = Field(description="투자성향: STABLE | NEUTRAL | AGGRESSIVE. 없으면 청약·매수 불가")
+    risk_level: str | None = Field(description="투자성향 5단계: STABLE 안정형 | STABLE_SEEKING 안정추구형 | NEUTRAL 위험중립형 | ACTIVE 적극투자형 | AGGRESSIVE 공격투자형. 없으면 청약·매수 불가")
     risk_checked_at: datetime | None
     broker_name: str | None = Field(description="연결된 제휴 증권사")
     broker_account_masked: str | None
+    level: str = Field(default="L1", description="회원 단계: L1 가입 / L2 본인인증 / L3 투자 가능 (만 19세 + 투자성향 + 계좌 연결)")
+    birth_date: date | None = None
+    account_changed_at: datetime | None = None
     created_at: datetime
 
 

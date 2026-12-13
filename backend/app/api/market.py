@@ -22,11 +22,12 @@ from app.schemas.market import (
     TradeOut,
 )
 from app.services import funding as funding_svc
+from app.services import product
 from app.services.market.mock_exchange import get_market, price_band
 
 router = APIRouter(prefix="/market", tags=["market"])
 
-TRADABLE_VIEW = [FundingStatus.LISTED, FundingStatus.SUSPENDED, FundingStatus.MATURED]
+TRADABLE_VIEW = [FundingStatus.LISTED, FundingStatus.SUSPENDED, FundingStatus.TERMINATED]
 
 
 def _security(db: Session, funding_id: int) -> Funding:
@@ -59,14 +60,18 @@ def security_detail(funding_id: int, db: Session = Depends(get_db), user: User |
     iss = db.scalar(select(Issuance).where(Issuance.funding_id == f.id))
     total_units = sum(db.scalars(select(Subscription.allocated_units).where(
         Subscription.funding_id == f.id, Subscription.status == SubscriptionStatus.ALLOCATED)))
+    # 확정 분기만 (v_work_quarterly.quarter_status = 확정): 지급까지 끝난 회차, 진행 중인 분기는 제외
+    now_q = f"{clock.now().year}Q{(clock.now().month - 1) // 3 + 1}"
     runs = list(db.scalars(select(DividendRun).where(DividendRun.funding_id == f.id,
-                                                     DividendRun.status == DividendStatus.PAID)
+                                                     DividendRun.status == DividendStatus.PAID,
+                                                     DividendRun.period < now_q)
                            .order_by(DividendRun.period.desc())))
     lo, hi = price_band(f.reference_price)
     vol, cnt = db.execute(select(func.coalesce(func.sum(Trade.units), 0), func.count()).where(
         Trade.funding_id == f.id, Trade.created_at >= clock.now() - timedelta(days=7))).one()
     div4 = round(sum(r.per_unit_gross for r in runs[:4]), 2)
     price = f.last_price or f.unit_price
+    rec, term = product.recoup_status(db, f), product.termination_check(db, f)
     mine = None
     if user:
         mine = db.scalar(select(Holding).where(Holding.user_id == user.id, Holding.funding_id == f.id,
@@ -74,11 +79,17 @@ def security_detail(funding_id: int, db: Session = Depends(get_db), user: User |
     return SecurityDetailOut(
         **_list_item(f, work.title).model_dump(), security_code=iss.security_code if iss else None,
         listed_at=f.listed_at, total_units=total_units, price_band={"min": lo, "max": hi},
-        royalty_holder_bps=f.royalty_holder_bps,
+        royalty_holder_bps=rec["holder_bps_now"],
         cumulative_dividend_per_unit=round(sum(r.per_unit_gross for r in runs), 2),
         last_dividend=DividendRunOut.model_validate(runs[0]) if runs else None,
         volume_7d=int(vol), trades_7d=cnt, dividend_4q_per_unit=div4,
-        price_to_dividend=round(price / div4, 1) if div4 else None, maturity_date=funding_svc.maturity_date(f),
+        price_to_dividend=round(price / div4, 1) if div4 else None,
+        last_dist_per_token=runs[0].per_unit_gross if runs else None,
+        last_dist_period=runs[0].period if runs else None,
+        annual_dist_yield=round(div4 / price, 6) if div4 and price else None,
+        recoup_phase=rec["phase"], recoup_progress_pct=rec["progress_pct"],
+        royalty_holder_after_bps=f.royalty_holder_after_bps, buyback_price=term["buyback_price"], buyback_enabled=term["buyback_enabled"],
+        terminate_due_at=term["terminate_due_at"],
         my_units=mine.units if mine else (0 if user else None), my_avg_price=mine.avg_price if mine else None,
     )
 
@@ -111,11 +122,15 @@ def dividends(funding_id: int, db: Session = Depends(get_db)):
     return list(db.scalars(select(DividendRun).where(DividendRun.funding_id == f.id).order_by(DividendRun.period.desc())))
 
 
-@router.post("/orders", response_model=OrderOut, status_code=201, summary="지정가 주문 (같은 가격끼리만 체결)")
+@router.post("/orders", response_model=OrderOut, status_code=201, summary="주문 (지정가 또는 시장가)")
 def place(body: OrderIn, db: Session = Depends(get_db), user: User = Depends(current_user)):
     if not body.agree_risk_notice:
         raise DomainError("RISK_NOTICE_REQUIRED", "투자 위험 고지를 확인해 주세요")
     f = _security(db, body.funding_id)
+    if body.order_type == "MARKET":
+        return get_market(db).place_market_order(user, f, body.side, body.units)
+    if body.price is None:
+        raise DomainError("INVALID_ORDER", "지정가 주문은 가격을 입력해 주세요")
     return get_market(db).place_order(user, f, body.side, body.price, body.units)
 
 

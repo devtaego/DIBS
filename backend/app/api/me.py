@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -23,6 +24,7 @@ from app.schemas.common import OK, BrokerAccountIn, LimitsOut, NotificationOut, 
 from app.schemas.content import WorkOut
 from app.schemas.funding import MySubscriptionOut, SubscriptionOut
 from app.schemas.market import DividendPaymentOut, HoldingOut, OrderOut
+from app.services import rewards
 from app.services.policy import current_mode, remaining_limits
 
 router = APIRouter(prefix="/me", tags=["me"])
@@ -45,14 +47,19 @@ def risk_profile(body: RiskProfileIn, db: Session = Depends(get_db), user: User 
     if any(a not in (1, 2, 3, 4) for a in body.answers):
         raise DomainError("INVALID_ANSWERS", "각 문항은 1~4점이에요")
     score = sum(body.answers)  # 5~20
-    user.risk_level = "STABLE" if score <= 9 else ("NEUTRAL" if score <= 14 else "AGGRESSIVE")
+    # 5단계 (금융투자협회 표준 투자자 성향 분류에 맞춤): 5~7 안정형 · 8~10 안정추구형 · 11~13 위험중립형 · 14~16 적극투자형 · 17~20 공격투자형
+    user.risk_level = ("STABLE" if score <= 7 else "STABLE_SEEKING" if score <= 10 else "NEUTRAL" if score <= 13
+                       else "ACTIVE" if score <= 16 else "AGGRESSIVE")
     user.risk_checked_at = clock.now()
+    user.no_investment_experience = body.answers[0] == 1  # 1번 '투자 경험' = 없어요 → 소액 한도
     return user
 
 
 @router.put("/broker-account", response_model=UserOut, summary="제휴 증권사 계좌 연결 (모의)")
 def broker_account(body: BrokerAccountIn, db: Session = Depends(get_db), user: User = Depends(current_user)):
     digits = body.account_no.replace("-", "")
+    if user.broker_account_masked:  # 이미 연결된 계좌를 바꾸면 24시간 출금 금지 (기획서 3-4-4)
+        user.account_changed_at = clock.now()
     user.broker_name, user.broker_account_masked = body.broker_name, f"****{digits[-4:]}"
     return user
 
@@ -137,3 +144,32 @@ def read_notification(notification_id: int, db: Session = Depends(get_db), user:
         raise NotFound("NOTIFICATION_NOT_FOUND", "알림을 찾을 수 없어요")
     n.is_read = True
     return OK()
+
+
+# ── 열람 리워드 (코인 전용: 예치금·청약·매매에는 쓸 수 없음) ──
+class PointsIn(BaseModel):
+    points: int = Field(gt=0, description="바꿀 포인트 (100P 단위, 100P = 씨앗 1개)")
+
+
+@router.get("/attendance", summary="출석 현황 (최근 7일, 연속 출석)")
+def get_attendance(db: Session = Depends(get_db), user: User = Depends(current_user)):
+    return rewards.attendance(db, user)
+
+
+@router.post("/attendance", summary="오늘 출석 → 디비 발자국 10P (7일째 +100P, 1P = 1원어치 보너스 씨앗)")
+def post_attendance(db: Session = Depends(get_db), user: User = Depends(current_user)):
+    out = rewards.attend(db, user)
+    db.commit()
+    return out
+
+
+@router.get("/partner-points", summary="제휴 증권사(키움 모의) 포인트 잔액")
+def get_partner_points(db: Session = Depends(get_db), user: User = Depends(current_user)):
+    return rewards.partner_points(db, user)
+
+
+@router.post("/partner-points/convert", summary="키움 포인트 → 씨앗 (한 방향만)")
+def convert_partner_points(body: PointsIn, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    out = rewards.convert_points(db, user, body.points)
+    db.commit()
+    return out

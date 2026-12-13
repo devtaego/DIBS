@@ -26,10 +26,31 @@ def now():
 @pytest.fixture(autouse=True)
 def small_fundings(monkeypatch):
     """대부분의 흐름 테스트는 100조각(100만 원) 소액 펀딩으로 계산을 쉽게 한다.
-    v3.0 실제 최소 모집 금액(1,000만 원)은 test_v3.py 에서 따로 검증한다."""
+    v4.0 실제 최소 모집 금액(3,000만 원)과 1인 한도(발행액 5%)는 test_v4.py 에서 따로 검증한다."""
     from app.core.config import settings
 
     monkeypatch.setattr(settings, "min_target_amount", 1_000_000)
+    monkeypatch.setattr(settings, "max_subscription_bps", 100_000)  # 소액 흐름 테스트는 1인 한도를 사실상 끈다
+
+
+V5_POLICY = {
+    # v5.0 규칙(시즌·회수 전후 배분·유보·만기)을 검증하는 기존 테스트용. v2.2 기본값은 test_v22.py에서 검증한다
+    "default_unit_price": 10_000, "creator_bps": 8500, "issuance_cost_bps": 1200, "reserve_bps": 0, "platform_fee_bps": 300,
+    "creator_token_bps": 0, "royalty_platform_bps": 2500, "royalty_creator_bps": 3000, "royalty_holder_bps": 4500,
+    "royalty_platform_after_bps": 2500, "royalty_creator_after_bps": 4000, "royalty_holder_after_bps": 3500,
+    "creator_escrow_bps": 5000, "fixed_term_enabled": True, "max_holding_bps": 10000,
+    "paid_preview_before_listing": True, "external_share_bps": 2000, "default_early_reader_bps": 1000,
+}
+
+
+@pytest.fixture
+def v5_policy(monkeypatch):
+    from app.core.config import settings
+    from app.services.market import mock_exchange
+
+    for k, v in V5_POLICY.items():
+        monkeypatch.setattr(settings, k, v)
+    monkeypatch.setattr(mock_exchange, "PRICE_TICK", 100)
 
 
 @pytest.fixture
@@ -103,12 +124,12 @@ def iso(dt: datetime) -> str:
 
 @pytest.fixture
 def published_work(api):
-    """관리자·창작자 로그인 + 공개된 작품(회차 3개) 1개."""
+    """관리자·창작자 로그인 + 공개된 작품(회차 4개: 파일럿 1~3화 + 4화) 1개."""
     api.login("admin", "ADMIN")
     api.creator_id = api.login("creator", "CREATOR")
     w = api.ok("creator", "post", "/works", json={"title": "악녀인데 남주들이 나를 숭배한다", "type": "WEBTOON",
                                                   "genre": "로맨스 판타지", "rights_declared": True})
-    for i in (1, 2, 3):
+    for i in (1, 2, 3, 4):
         api.ok("creator", "post", f"/works/{w['id']}/episodes",
                json={"no": i, "title": f"{i}화", "content_url": f"s3://dibs/ep{i}"})
     api.ok("creator", "post", f"/works/{w['id']}/submit")
@@ -126,7 +147,7 @@ def open_funding(api, work_id: int, now: datetime, target_units: int = 100, max_
     if max_units:
         terms["max_units_per_user"] = max_units
     if strategy == "EQUAL_THEN_PRO_RATA":
-        terms["allocation_params"] = {"equal_ratio_bps": 2000}
+        terms["allocation_params"] = {"equal_ratio_bps": 2000, "early_reader_bps": 1000}
     api.ok("admin", "post", f"/admin/fundings/{f['id']}/review", json={"approve": True, "terms": terms})
     api.ok("admin", "post", f"/admin/fundings/{f['id']}/open")
     return f

@@ -1,43 +1,64 @@
 # DIBS
 
-웹툰·웹소설 IP 크라우드펀딩 및 토큰증권 조각투자 플랫폼 (KDA 프로젝트).
-투자 기능은 **모의투자 모드**로 동작해요.
+웹툰·웹소설 IP 크라우드펀딩 → 토큰증권(조각) 발행 → 마켓 거래 → 저작권료 배당까지 잇는 조각투자 플랫폼 (KDA 5기 프로젝트, 2026-11).
+투자 기능은 모두 **모의투자 모드**로 동작해요. 실제 돈·실제 증권 계좌와 연결되지 않아요.
+
+- **웹 데모 (서버 없이 바로)**: https://devtaego.github.io/DIBS/ — PC에선 휴대폰 틀(390×844), 휴대폰에선 전체 화면
+- 시연 기준 시각: **2027-03-02 09:00** (조각투자 제도 개정 시행 이후를 가정)
+
+## 무엇이 들어 있나
 
 | 폴더 | 내용 |
 |---|---|
-| [`backend/`](backend/) | FastAPI 백엔드 · API 110개 · 테스트 47개 · 문서(`backend/docs/`) |
-| [`app/`](app/) | Expo(React Native) 앱 · Expo Go로 폰에서 바로 실행 |
+| [`backend/`](backend/) | FastAPI + SQLAlchemy 백엔드 · 엔드포인트 154개 · pytest 103개 · 시드 데이터(`scripts/seed_demo.py`) |
+| [`backend/docs/`](backend/docs/) | 기획서 v2.3, API 명세, ERD·돈 흐름, 화면↔API 연결표, 이벤트 스키마, 규칙 결정 기록, `openapi.json` |
+| [`app/`](app/) | Expo(React Native, Expo Router, TypeScript) 앱 · 웹 빌드 겸용 · 서버 없는 시연 모드 |
+| [`design/`](design/) | 디자인 토큰(`tokens.css`)과 HTML 프로토타입(마스코트 디비) |
+| [`docs/`](docs/) | 발표용 시연 화면 11장, 팀 공유 현황, 레퍼런스 모션웹툰, 작업 기록·브랜치 지도 |
 
-## 폰에서 시연하기 (Expo Go)
+## 주요 기능
 
-준비물: Mac과 폰이 **같은 와이파이**, 폰에 **Expo Go** 앱.
+- **펀딩(청약)**: 작품별 공모 → 조각 단위 청약 → 마감 후 안분 배정, 1인 한도·투자성향 확인
+- **발행·상장**: 운영자 패널에서 발행 4단계 → 상장
+- **마켓**: 호가창, 시장가·지정가 주문, 체결, 시세 차트
+- **배당·정산**: 유료 회차·2차 IP·해외 수익을 규칙대로 작가/투자자/DIBS에 배분, 세후 배당 리포트
+- **열람**: 회차 보기(씨앗 결제), 쇼츠(모션코믹), 찜, 출석 리워드
+- **증권사 연계(모의)**: 키움 예치금 결제·충전·출금 흉내, 청약 넘기기·웹훅 규격
+- 규칙의 원본은 [기획서 v2.3](backend/docs/PLAN-v2.3.md) 3장, 결정 근거는 [DECISIONS-v2.2](backend/docs/DECISIONS-v2.2.md)
+
+## 실행하기
+
+### 1) 앱만 (서버 없음, 권장)
 
 ```bash
-# 1) 백엔드 (터미널 1)
-cd backend
-bash setup_mac.sh        # 처음 한 번: 가상환경·패키지·테스트·데모 데이터
-bash run_dev.sh          # 화면에 나오는 "서버 주소"를 기억
-
-# 2) 앱 (터미널 2)
 cd app
-npm install              # 처음 한 번
-npx expo start           # QR 코드를 폰 카메라(iOS) 또는 Expo Go(Android)로 스캔
+npm install
+npm run demo          # Expo Go로 QR 스캔 (같은 와이파이가 아니면 npm run demo:tunnel)
 ```
 
-앱 첫 화면에서 서버 주소가 자동으로 채워져요 (Expo 개발 서버와 같은 PC의 8000번 포트). 다르면 1)에서 본 주소로 바꾸고 **연결 확인**을 누르세요.
+녹화된 시연 데이터(`app/src/lib/demo-fixtures.json`)로 동작하고 체험 투자자로 자동 로그인돼요. 결과를 지우려면 **MY 맨 아래 "처음 상태로 되돌리기"**.
 
-### 시연 순서
+### 2) 실제 백엔드와 함께
 
-1. **새 투자자(reader30)** 로 시작 → 홈(또는 탐색) → 펀딩 중인 작품(842%) → 손익분기 확인 → 투자성향 확인 → 조각 청약
-2. 로그아웃 → **운영자** 로그인 → MY → 시연용 운영자 패널 → 그 펀딩 **마감 → 안분 배정** → **발행 4단계 → 상장**
-3. 다시 reader30 → 증권 > 내 자산 > 청약·배정: "신청 N조각 → M조각 배정"
-4. 증권 > 시세 → 「검을 거둔 아이」 → 호가 줄 눌러 매수 → 바로 체결
-5. 운영자 패널 → 유료 회차 지정 → 이번 분기 배당 → 투자자 정산 리포트에 세후 배당
+```bash
+# 터미널 1: 백엔드
+cd backend
+bash setup_mac.sh                     # 처음 한 번: 가상환경·패키지·테스트·데모 데이터
+DIBS_NOW=2027-03-02T09:00:00 uvicorn app.main:app --host 0.0.0.0 --port 8000
 
-데모 데이터를 처음 상태로: `cd backend && rm dibs.db && .venv/bin/python -m scripts.seed_demo`
+# 터미널 2: 앱
+cd app
+npm run live                          # 앱이 같은 PC의 8000번 포트를 자동으로 찾음
+```
+
+- 테스트: `cd backend && pytest -q`
+- 시연 DB 다시 만들기: `cd backend && rm -f dibs.db && python -m scripts.seed_demo`
+- 웹 데모 다시 빌드(GitHub Pages): `bash app/scripts/pages_build.sh` → `gh-pages` 브랜치
 
 ## 문서
 
-- [화면 ↔ API 연결표](backend/docs/SCREEN_API_MAP.md)
-- [API 명세](backend/docs/API_SPEC.md) · [ERD·돈 흐름](backend/docs/ERD.md)
-- [이벤트 스키마 (데이터 분석)](backend/docs/EVENTS.md) · [기획 확정 필요 항목](backend/docs/OPEN_DECISIONS.md)
+- [기획서 v2.3](backend/docs/PLAN-v2.3.md) · [규칙 결정 기록](backend/docs/DECISIONS-v2.2.md) · [v5.0 규칙과 코드 위치](backend/docs/OPEN_DECISIONS.md)
+- [API 명세](backend/docs/API_SPEC.md) · [openapi.json](backend/docs/openapi.json) · [ERD·돈 흐름](backend/docs/ERD.md)
+- [화면 ↔ API 연결표](backend/docs/SCREEN_API_MAP.md) · [이벤트 스키마(데이터 분석)](backend/docs/EVENTS.md)
+- [앱 실행·시연 데이터](app/README.md) · [디자인](design/README.md) · [팀 공유 앱 현황(11/20)](docs/팀공유-앱현황-20261120.md)
+- [작업 기록과 브랜치 지도](docs/HISTORY.md)

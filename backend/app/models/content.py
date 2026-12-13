@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core import clock
@@ -22,6 +22,7 @@ class Work(TimestampMixin, Base):
     synopsis: Mapped[str] = mapped_column(Text, default="")
     cover_url: Mapped[str | None] = mapped_column(String(500))
     status: Mapped[WorkStatus] = enum_col(WorkStatus, default=WorkStatus.DRAFT)
+    age_rating: Mapped[str] = mapped_column(String(5), default="ALL")  # ALL | 15 | 19 (19는 본인인증 성인만 회차 열람)
     rights_declared: Mapped[bool] = mapped_column(Boolean, default=False)  # 공개 권한 보유 확인
     prior_contract_note: Mapped[str | None] = mapped_column(Text)  # 기존 계약관계
     review_note: Mapped[str | None] = mapped_column(Text)
@@ -38,9 +39,21 @@ class Episode(TimestampMixin, Base):
     no: Mapped[int] = mapped_column(Integer)
     title: Mapped[str] = mapped_column(String(200))
     content_url: Mapped[str] = mapped_column(String(500))  # 이미지 묶음/본문 저장 위치
-    # 발행 전에는 항상 무료. 상장 후 운영자가 회차별로 유료 지정 (기본 무료)
-    is_paid: Mapped[bool] = mapped_column(Boolean, default=False)
+    # v4.0: 파일럿 1~3화 무료, 이후 유료 미리보기(회당 300원)는 공개 21일 뒤 무료
+    paid_preview: Mapped[bool] = mapped_column(Boolean, default=False)
     price_coin: Mapped[int] = mapped_column(Integer, default=0)
+    free_unlock_at: Mapped[datetime | None] = mapped_column(DateTime)  # 이 시각부터 무료
+
+    @property
+    def is_paid(self) -> bool:
+        """지금 결제가 필요한가 (유료 미리보기 기간 중)."""
+        return self.paid_preview and (self.free_unlock_at is None or clock.now() < self.free_unlock_at)
+
+    @property
+    def price_seeds(self) -> int:
+        """화면 표기용 씨앗 개수 (씨앗 1개 = 100원)."""
+        from app.core.config import settings
+        return self.price_coin // settings.seed_unit_won
 
     work: Mapped[Work] = relationship(back_populates="episodes")
 
@@ -81,6 +94,8 @@ class EpisodeUnlock(Base):
     work_id: Mapped[int] = mapped_column(ForeignKey("works.id"), index=True)
     price_coin: Mapped[int] = mapped_column(Integer)
     journal_id: Mapped[int] = mapped_column(ForeignKey("journals.id"))
+    # 상장 중인 펀딩이 있으면 그 펀딩 id. 이 결제는 신탁 계좌(SYS_TRUST_RECEIVABLE)로 바로 들어간다
+    funding_id: Mapped[int | None] = mapped_column(ForeignKey("fundings.id"), index=True)
     unlocked_at: Mapped[datetime] = mapped_column(DateTime, default=clock.now, index=True)
 
 
@@ -91,6 +106,8 @@ class ContentEvent(Base):
     """
 
     __tablename__ = "content_events"
+    # 작품별 기간 순독자 집계(펀딩 카드 막대·주간 증가율·연독률): 앞 세 칸으로 거르고 독자 칸까지 인덱스만 읽는다
+    __table_args__ = (Index("ix_content_events_work_type_time", "work_id", "event_type", "occurred_at", "user_id", "anon_id"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), index=True)

@@ -18,7 +18,7 @@ export const dateText = (iso: string | null | undefined) => {
 
 export const FUNDING_STATUS: Record<string, string> = {
   IN_REVIEW: '심사 중',
-  APPROVED: '모집 예정',
+  APPROVED: '공모 예정',
   OPEN: '펀딩 중',
   FAILED: '펀딩 실패',
   ALLOCATED: '배정 완료',
@@ -26,7 +26,7 @@ export const FUNDING_STATUS: Record<string, string> = {
   ISSUE_FAILED: '발행 무산',
   LISTED: '상장',
   SUSPENDED: '거래 정지',
-  MATURED: '운용 종료',
+  TERMINATED: '권리 종료',
 };
 
 export const SUB_STATUS: Record<string, string> = {
